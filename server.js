@@ -23,7 +23,7 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "100kb" }));
 app.use(cookieSession({
   name: "figuredos_session",
-  keys: [process.env.SESSION_SECRET || "replace-this-before-production"],
+  keys: [process.env.SESSION_SECRET || crypto.randomBytes(48).toString("hex")],
   maxAge: 8 * 60 * 60 * 1000,
   httpOnly: true,
   sameSite: "lax",
@@ -197,12 +197,17 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: "Something went wrong. Please try again." });
 });
 
-initDb().then(() => {
-  app.listen(port, () => console.log(`FiguredOS listening on ${port}`));
-}).catch(err => {
-  console.error("Startup failed:", err.message);
-  process.exit(1);
-});
+if (!process.env.DATABASE_URL) {
+  console.warn("DATABASE_URL is not configured; add it in the hosting environment to enable the workspace.");
+  app.listen(port, () => console.log(`FiguredOS listening on ${port} (database pending)`));
+} else {
+  initDb().then(() => {
+    app.listen(port, () => console.log(`FiguredOS listening on ${port}`));
+  }).catch(err => {
+    console.error("Startup failed:", err.message);
+    process.exit(1);
+  });
+}
 
 process.on("SIGTERM", async () => {
   await pool.end();
