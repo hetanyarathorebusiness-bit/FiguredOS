@@ -197,11 +197,16 @@ app.post("/api/leads", requireRole("admin","manager","counsellor"), async (req, 
     const b = req.body || {};
     const name = clean(b.full_name, 120);
     if (!name) return res.status(400).json({ error: "Lead name is required." });
+    const status=clean(b.status,40)||"new";
+    if(!["new","contacted","qualified","follow-up","counselling","enrolled","lost"].includes(status)) return res.status(400).json({error:"Invalid enquiry stage."});
+    if(b.assigned_to && (!Number.isInteger(Number(b.assigned_to)) || Number(b.assigned_to)<=0)) return res.status(400).json({error:"Invalid team assignment."});
+    if(b.email && !/^\S+@\S+\.\S+$/.test(clean(b.email,160))) return res.status(400).json({error:"Enter a valid email address."});
+    if(b.next_follow_up && !Number.isFinite(new Date(b.next_follow_up).getTime())) return res.status(400).json({error:"Invalid follow-up date."});
     const result = await pool.query(`INSERT INTO leads
       (full_name,email,phone,source,program,budget,status,notes,next_follow_up,assigned_to,email_opt_in,whatsapp_opt_in)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
       [name, clean(b.email,160), clean(b.phone,40), clean(b.source,80), clean(b.program,120),
-       clean(b.budget,80), clean(b.status,40) || "new", clean(b.notes,2000),
+       clean(b.budget,80), status, clean(b.notes,2000),
        b.next_follow_up || null, req.session.role==="counsellor" ? req.session.userId : (b.assigned_to ? Number(b.assigned_to) : null),
        b.email_opt_in === true, b.whatsapp_opt_in === true]);
     const lead = result.rows[0];
@@ -216,6 +221,10 @@ app.patch("/api/leads/:id", async (req, res, next) => {
     const allowed = ["full_name","email","phone","source","program","budget","status","notes","next_follow_up","assigned_to","email_opt_in","whatsapp_opt_in"];
     const fields = allowed.filter(k => Object.prototype.hasOwnProperty.call(req.body || {}, k));
     if (!fields.length) return res.status(400).json({ error: "No editable fields supplied." });
+    if(req.session.role==="counsellor" && fields.includes("assigned_to")) return res.status(403).json({error:"Only managers can reassign enquiries."});
+    if(fields.includes("status") && !["new","contacted","qualified","follow-up","counselling","enrolled","lost"].includes(req.body.status)) return res.status(400).json({error:"Invalid enquiry stage."});
+    if(fields.includes("assigned_to") && req.body.assigned_to && (!Number.isInteger(Number(req.body.assigned_to)) || Number(req.body.assigned_to)<=0)) return res.status(400).json({error:"Invalid team assignment."});
+    if(fields.includes("next_follow_up") && req.body.next_follow_up && !Number.isFinite(new Date(req.body.next_follow_up).getTime())) return res.status(400).json({error:"Invalid follow-up date."});
     const values = fields.map(k => k === "next_follow_up" ? (req.body[k] || null) : k === "assigned_to" ? (req.body[k] ? Number(req.body[k]) : null) : ["email_opt_in","whatsapp_opt_in"].includes(k) ? req.body[k] === true : clean(req.body[k], k === "notes" ? 2000 : 500));
     const sets = fields.map((k,i) => `${k} = $${i+1}`);
     values.push(req.params.id);
@@ -283,7 +292,7 @@ app.post("/api/counselling", requireRole("admin","manager","counsellor"), async 
     const result=await pool.query(`INSERT INTO counselling_sessions
       (lead_id,counsellor_id,title,starts_at,ends_at,meeting_url,notes)
       VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [leadId,b.counsellor_id?Number(b.counsellor_id):null,clean(b.title,180)||"Counselling session",starts.toISOString(),ends.toISOString(),clean(b.meeting_url,500),clean(b.notes,2000)]);
+      [leadId,req.session.role==="counsellor"?req.session.userId:(b.counsellor_id?Number(b.counsellor_id):null),clean(b.title,180)||"Counselling session",starts.toISOString(),ends.toISOString(),clean(b.meeting_url,500),clean(b.notes,2000)]);
     await pool.query("UPDATE leads SET status='counselling', updated_at=NOW() WHERE id=$1",[leadId]);
     await pool.query("INSERT INTO activities(lead_id,action,details) VALUES($1,$2,$3)",[leadId,"Counselling scheduled",starts.toISOString()]);
     res.status(201).json(result.rows[0]);
@@ -294,6 +303,7 @@ app.patch("/api/counselling/:id", requireRole("admin","manager","counsellor"), a
   try {
     const status=clean(req.body?.status,20);
     if(!["scheduled","completed","cancelled","no_show"].includes(status)) return res.status(400).json({error:"Invalid appointment status."});
+    if(req.session.role==="counsellor") { const own=await pool.query("SELECT 1 FROM counselling_sessions c JOIN leads l ON l.id=c.lead_id WHERE c.id=$1 AND (c.counsellor_id=$2 OR l.assigned_to=$2)",[req.params.id,req.session.userId]); if(!own.rowCount) return res.status(404).json({error:"Appointment not found."}); }
     const result=await pool.query("UPDATE counselling_sessions SET status=$1,updated_at=NOW() WHERE id=$2 RETURNING *",[status,req.params.id]);
     if(!result.rowCount) return res.status(404).json({error:"Appointment not found."});
     res.json(result.rows[0]);
