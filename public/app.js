@@ -44,7 +44,7 @@ function closeModal(){$("leadModal").classList.add("hidden");}
 $("addLeadTop").addEventListener("click",openModal);$("addLeadBtn").addEventListener("click",openModal);
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",closeModal));
 $("leadForm").addEventListener("submit",async e=>{
- e.preventDefault();const b=Object.fromEntries(new FormData(e.target).entries());b.next_follow_up=b.next_follow_up?new Date(b.next_follow_up).toISOString():null;
+ e.preventDefault();const b=Object.fromEntries(new FormData(e.target).entries());b.email_opt_in=e.target.elements.email_opt_in.checked;b.whatsapp_opt_in=e.target.elements.whatsapp_opt_in.checked;b.next_follow_up=b.next_follow_up?new Date(b.next_follow_up).toISOString():null;
  try{await api("/api/leads",{method:"POST",body:JSON.stringify(b)});closeModal();toast("Enquiry saved.");loadDashboard();if(!$("leadsPage").classList.contains("hidden"))loadLeads();}catch(x){$("formError").textContent=x.message;}
 });
 async function loadDashboard(){
