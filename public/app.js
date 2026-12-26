@@ -70,7 +70,7 @@ async function loadDashboard(){
 async function loadLeads(){
   try{
     const q=encodeURIComponent($("searchInput").value||"");const status=encodeURIComponent($("statusFilter").value||"all");
-    leadsCache=await api("/api/leads?q="+q+"&status="+status); $("navLeadCount").textContent=leadsCache.length;
+    leadsCache=await api("/api/leads?q="+q+"&status="+status); $("navLeadCount").textContent=leadsCache.length; const members=[...new Set(leadsCache.map(x=>x.assigned_to).filter(Boolean))]; $("teamMembers").innerHTML=members.map(x=>`<option value="${esc(x)}"></option>`).join("");
     $("leadsTable").innerHTML=leadsCache.length?leadsCache.map(l=>`<tr><td><strong>${esc(l.full_name)}</strong><small>${esc(l.email||l.phone||"No contact details")}</small></td><td>${esc(l.program||"—")}</td><td><span class="badge-stage ${stageClass(l.status)}">${stageLabel(l.status)}</span></td><td><span class="score">${l.score}/100</span></td><td>${fmtDate(l.next_follow_up,true)}</td><td><button class="row-action" data-edit="${l.id}">Update stage</button></td></tr>`).join(""):'<tr><td colspan="6" class="empty">No matching enquiries. Add your first one.</td></tr>';
     document.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>openEditModal(b.dataset.edit)));
   }catch(e){toast(e.message);}
