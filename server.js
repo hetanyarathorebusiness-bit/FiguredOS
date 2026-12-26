@@ -305,6 +305,10 @@ app.post("/api/followups", async (req,res,next) => {
     const b=req.body||{}, leadId=Number(b.lead_id), channel=clean(b.channel,20), scheduled=new Date(b.scheduled_at), message=clean(b.message,4000);
     if(!Number.isInteger(leadId)||!["email","whatsapp","internal"].includes(channel)||!Number.isFinite(scheduled.getTime())||!message)
       return res.status(400).json({error:"Lead, channel, schedule and message are required."});
+    const lead=await pool.query("SELECT id,email,phone,email_opt_in,whatsapp_opt_in FROM leads WHERE id=$1",[leadId]);
+    if(!lead.rowCount) return res.status(404).json({error:"Enquiry not found."});
+    if(channel==="email" && (!lead.rows[0].email || !lead.rows[0].email_opt_in)) return res.status(409).json({error:"Email follow-up requires an email address and recorded email consent."});
+    if(channel==="whatsapp" && (!lead.rows[0].phone || !lead.rows[0].whatsapp_opt_in)) return res.status(409).json({error:"WhatsApp follow-up requires a phone number and recorded WhatsApp consent."});
     const result=await pool.query("INSERT INTO followup_jobs(lead_id,channel,scheduled_at,message) VALUES($1,$2,$3,$4) RETURNING *",[leadId,channel,scheduled.toISOString(),message]);
     res.status(201).json(result.rows[0]);
   } catch(e) { next(e); }
