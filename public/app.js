@@ -93,4 +93,7 @@ $("createFollowupBtn").addEventListener("click",async()=>{
  try{const leads=await api("/api/leads");if(!leads.length)return toast("Add an enquiry first.");const lead_id=Number(prompt("Lead ID: "+leads.slice(0,12).map(x=>x.id+" "+x.full_name).join(" | ")));if(!lead_id)return;const channel=prompt("Channel: internal, email, whatsapp","internal");if(!channel)return;const scheduled_at=prompt("Schedule date/time in ISO format");if(!scheduled_at)return;const message=prompt("Follow-up message");if(!message)return;await api("/api/followups",{method:"POST",body:JSON.stringify({lead_id,channel,scheduled_at,message})});toast("Follow-up queued.");loadFollowups();}catch(e){toast(e.message);}
 });
 $("searchInput").addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(loadLeads,250);});$("statusFilter").addEventListener("change",loadLeads);
+$("connectCalendarBtn").addEventListener("click",()=>{location.href="/api/integrations/google/start";});
+const calendarResult=new URLSearchParams(location.search).get("calendar");
+if(calendarResult==="connected")toast("Google Calendar connected.");else if(calendarResult)toast("Google Calendar connection needs attention.");
 checkSession();
