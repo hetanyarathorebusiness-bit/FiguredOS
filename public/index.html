@@ -35,6 +35,8 @@
       <button class="nav-item" data-page="leads"><span>◎</span> Enquiries <b id="navLeadCount">0</b></button>
       <div class="side-label second">MANAGE</div>
       <button class="nav-item" data-page="followups"><span>◷</span> Follow-ups</button>
+      <button class="nav-item" data-page="counselling"><span>▣</span> Counselling</button>
+      <button class="nav-item" data-page="reports"><span>▤</span> Reports</button>
       <div class="sidebar-bottom"><div class="status-dot"></div><span>Workspace active</span><button id="logoutBtn" title="Sign out">↗</button></div>
     </aside>
 
@@ -68,6 +70,9 @@
         <div class="welcome-row"><div><h3>Never lose the next step.</h3><p class="muted">Follow-ups are ordered by urgency, with overdue items first.</p></div></div>
         <section class="panel"><div id="followupList" class="followup-list"><div class="empty">Loading follow-ups…</div></div></section>
       </section>
+
+      <section id="counsellingPage" class="page hidden"><div class="welcome-row"><div><h3>Upcoming counselling sessions.</h3><p class="muted">Appointments, assigned counsellors and session details in one place.</p></div></div><section class="panel"><div id="counsellingList" class="followup-list"><div class="empty">Loading counselling sessions…</div></div></section></section>
+      <section id="reportsPage" class="page hidden"><div class="welcome-row"><div><h3>Pipeline performance.</h3><p class="muted">A quick view of enquiry sources, stages and monthly outcomes.</p></div></div><div class="content-grid"><section class="panel"><div class="panel-head"><div><h3>Enquiries by stage</h3><p class="muted">Current pipeline distribution</p></div></div><div id="reportStages" class="pipeline-bars"></div></section><section class="panel"><div class="panel-head"><div><h3>Enquiry sources</h3><p class="muted">Where opportunities come from</p></div></div><div id="reportSources" class="pipeline-bars"></div></section></div><section class="panel"><div class="panel-head"><div><h3>Monthly activity</h3><p class="muted">Enquiries created and enrolments recorded</p></div></div><div id="reportMonthly" class="recent-list"></div></section></section>
     </main>
   </div>
 
@@ -84,8 +89,7 @@
           <div class="field"><label>Programme / interest</label><input name="program" placeholder="Programme or service"></div>
           <div class="field"><label>Budget / readiness</label><input name="budget" placeholder="e.g. Ready to enrol"></div>
           <div class="field"><label>Current stage</label><select name="status"><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="follow-up">Follow-up</option><option value="counselling">Counselling</option><option value="enrolled">Enrolled</option><option value="lost">Lost</option></select></div>
-          <div class="field span-2"><label>Next follow-up</label><input name="next_follow_up" type="datetime-local"></div>
-          <div class="field span-2"><label>Notes</label><textarea name="notes" rows="3" placeholder="Goals, questions, requirements or context…"></textarea></div>
+          <div class="field"><label>Assigned counsellor / owner</label><input name="assigned_to" list="teamMembers" placeholder="Team member name"></div><div class="field"><label>Counselling date & time</label><input name="counselling_at" type="datetime-local"></div><div class="field"><label>Counselling mode</label><select name="counselling_mode"><option value="">Not scheduled</option><option value="Phone">Phone</option><option value="Google Meet">Google Meet</option><option value="In person">In person</option><option value="Other">Other</option></select></div><div class="field"><label>Next follow-up</label><input name="next_follow_up" type="datetime-local"></div><datalist id="teamMembers"></datalist><div class="field span-2"><label>Counselling notes</label><textarea name="counselling_notes" rows="2" placeholder="Agenda, questions or preparation…"></textarea></div><div class="field span-2"><label>Notes</label><textarea name="notes" rows="3" placeholder="Goals, questions, requirements or context…"></textarea></div>
         </div>
         <div class="modal-actions"><button type="button" class="secondary" data-close="true">Cancel</button><button class="primary" type="submit">Save enquiry <span>→</span></button></div>
         <p id="formError" class="error"></p>
