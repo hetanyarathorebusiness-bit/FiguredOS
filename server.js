@@ -57,6 +57,64 @@ function requireAuth(req, res, next) {
 function requireAdmin(req,res,next) { if(req.session?.role==="admin") return next(); return res.status(403).json({error:"Administrator access is required."}); }
 function requireRole(...roles) { return (req,res,next) => roles.includes(req.session?.role) ? next() : res.status(403).json({error:"You do not have permission to perform this action."}); }
 
+
+function integrationKey() {
+  const raw=process.env.INTEGRATION_ENCRYPTION_KEY||"";
+  if(!/^[a-f0-9]{64}$/i.test(raw)) throw new Error("INTEGRATION_ENCRYPTION_KEY must be a 32-byte hex key.");
+  return Buffer.from(raw,"hex");
+}
+function encryptIntegration(value) {
+  const iv=crypto.randomBytes(12), cipher=crypto.createCipheriv("aes-256-gcm",integrationKey(),iv);
+  const encrypted=Buffer.concat([cipher.update(JSON.stringify(value),"utf8"),cipher.final()]);
+  return [iv.toString("hex"),cipher.getAuthTag().toString("hex"),encrypted.toString("hex")].join(":");
+}
+function decryptIntegration(value) {
+  const [iv,tag,data]=String(value).split(":");
+  const decipher=crypto.createDecipheriv("aes-256-gcm",integrationKey(),Buffer.from(iv,"hex"));
+  decipher.setAuthTag(Buffer.from(tag,"hex"));
+  return JSON.parse(Buffer.concat([decipher.update(Buffer.from(data,"hex")),decipher.final()]).toString("utf8"));
+}
+async function saveGoogleTokens(tokens) {
+  await pool.query(`INSERT INTO integration_credentials(provider,encrypted_payload) VALUES('google_calendar',$1)
+    ON CONFLICT(provider) DO UPDATE SET encrypted_payload=EXCLUDED.encrypted_payload,updated_at=NOW()`,[encryptIntegration(tokens)]);
+  await pool.query(`INSERT INTO integration_connections(provider,status,account_label,connected_at,last_sync_at,last_error)
+    VALUES('google_calendar','connected','Google Calendar',NOW(),NOW(),'')
+    ON CONFLICT(provider) DO UPDATE SET status='connected',connected_at=COALESCE(integration_connections.connected_at,NOW()),last_error='',updated_at=NOW()`);
+}
+async function googleAccessToken() {
+  const row=await pool.query("SELECT encrypted_payload FROM integration_credentials WHERE provider='google_calendar'");
+  if(!row.rowCount) throw new Error("Google Calendar is not connected.");
+  const tokens=decryptIntegration(row.rows[0].encrypted_payload);
+  if(tokens.expires_at>Date.now()+60000) return tokens.access_token;
+  if(!tokens.refresh_token) throw new Error("Google Calendar needs to be reconnected.");
+  const body=new URLSearchParams({client_id:process.env.GOOGLE_CLIENT_ID,client_secret:process.env.GOOGLE_CLIENT_SECRET,refresh_token:tokens.refresh_token,grant_type:"refresh_token"});
+  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body});
+  const refreshed=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(refreshed.error_description||"Google token refresh failed.");
+  const updated={...tokens,access_token:refreshed.access_token,expires_at:Date.now()+Number(refreshed.expires_in||3600)*1000};
+  await saveGoogleTokens(updated);
+  return updated.access_token;
+}
+async function createGoogleCalendarEvent(session,lead) {
+  const accessToken=await googleAccessToken();
+  const response=await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1",{
+    method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
+    body:JSON.stringify({
+      summary:session.title,
+      description:"FiguredOS counselling session for "+lead.full_name+(session.notes?"\n\n"+session.notes:""),
+      start:{dateTime:new Date(session.starts_at).toISOString()},
+      end:{dateTime:new Date(session.ends_at).toISOString()},
+      conferenceData:{createRequest:{requestId:crypto.randomUUID(),conferenceSolutionKey:{type:"hangoutsMeet"}}}
+    })
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(data.error?.message||"Google Calendar event creation failed.");
+  const meet=data.hangoutLink||data.conferenceData?.entryPoints?.find(x=>x.entryPointType==="video")?.uri||"";
+  await pool.query("UPDATE counselling_sessions SET calendar_event_id=$1,meeting_url=CASE WHEN $2='' THEN meeting_url ELSE $2 END,updated_at=NOW() WHERE id=$3",[data.id||"",meet,session.id]);
+  await pool.query("UPDATE integration_connections SET last_sync_at=NOW(),last_error='',updated_at=NOW() WHERE provider='google_calendar'");
+  return {eventId:data.id||"",meetingUrl:meet};
+}
+
 function clean(value, max = 500) {
   return String(value ?? "").trim().slice(0, max);
 }
@@ -142,7 +200,7 @@ app.post("/api/logout", (_req, res) => {
 app.get("/api/me", (req, res) => res.json({ authenticated: !!req.session?.authenticated, role:req.session?.role||null, name:req.session?.userName||null }));
 
 app.use("/api", (req, res, next) => {
-  if (["/health", "/login", "/me", "/logout", "/setup", "/setup/status"].includes(req.path)) return next();
+  if (["/health", "/login", "/me", "/logout", "/setup", "/setup/status", "/integrations/google/callback"].includes(req.path)) return next();
   return requireAuth(req, res, next);
 });
 
@@ -295,7 +353,19 @@ app.post("/api/counselling", requireRole("admin","manager","counsellor"), async 
       [leadId,req.session.role==="counsellor"?req.session.userId:(b.counsellor_id?Number(b.counsellor_id):null),clean(b.title,180)||"Counselling session",starts.toISOString(),ends.toISOString(),clean(b.meeting_url,500),clean(b.notes,2000)]);
     await pool.query("UPDATE leads SET status='counselling', updated_at=NOW() WHERE id=$1",[leadId]);
     await pool.query("INSERT INTO activities(lead_id,action,details) VALUES($1,$2,$3)",[leadId,"Counselling scheduled",starts.toISOString()]);
-    res.status(201).json(result.rows[0]);
+    let session=result.rows[0], calendarWarning="";
+    const connected=await pool.query("SELECT status FROM integration_connections WHERE provider='google_calendar'");
+    if(connected.rows[0]?.status==="connected") {
+      try {
+        const lead=await pool.query("SELECT full_name FROM leads WHERE id=$1",[leadId]);
+        const synced=await createGoogleCalendarEvent(session,lead.rows[0]);
+        session={...session,calendar_event_id:synced.eventId,meeting_url:synced.meetingUrl||session.meeting_url};
+      } catch(e) {
+        calendarWarning=e.message;
+        await pool.query("UPDATE integration_connections SET status='error',last_error=$1,updated_at=NOW() WHERE provider='google_calendar'",[String(e.message).slice(0,500)]);
+      }
+    }
+    res.status(201).json({...session,calendar_warning:calendarWarning});
   } catch(e) { next(e); }
 });
 
@@ -363,6 +433,47 @@ app.get("/api/activities", requireRole("admin","manager"), async (_req,res,next)
   try { const result=await pool.query(`SELECT a.*,l.full_name FROM activities a JOIN leads l ON l.id=a.lead_id ORDER BY a.created_at DESC LIMIT 100`); res.json(result.rows); }
   catch(e) { next(e); }
 });
+
+app.get("/api/integrations/google/start", requireAdmin, async (req,res) => {
+  if(!process.env.GOOGLE_CLIENT_ID||!process.env.GOOGLE_CLIENT_SECRET||!process.env.GOOGLE_REDIRECT_URI||!process.env.INTEGRATION_ENCRYPTION_KEY)
+    return res.status(503).json({error:"Google OAuth settings are not configured by the deployment administrator."});
+  const state=crypto.randomBytes(24).toString("hex");
+  req.session.googleOAuthState=state;
+  const params=new URLSearchParams({
+    client_id:process.env.GOOGLE_CLIENT_ID,
+    redirect_uri:process.env.GOOGLE_REDIRECT_URI,
+    response_type:"code",
+    scope:"https://www.googleapis.com/auth/calendar.events",
+    access_type:"offline",
+    prompt:"consent",
+    state
+  });
+  res.redirect("https://accounts.google.com/o/oauth2/v2/auth?"+params.toString());
+});
+app.get("/api/integrations/google/callback", async (req,res,next) => {
+  try {
+    const expected=req.session?.googleOAuthState||"";
+    const state=String(req.query.state||"");
+    delete req.session.googleOAuthState;
+    if(!expected||!state||expected!==state) return res.status(403).send("Google connection could not be verified. Return to FiguredOS and try again.");
+    if(req.query.error) return res.redirect("/?calendar=denied");
+    if(!req.query.code) return res.redirect("/?calendar=missing_code");
+    const body=new URLSearchParams({code:String(req.query.code),client_id:process.env.GOOGLE_CLIENT_ID,client_secret:process.env.GOOGLE_CLIENT_SECRET,redirect_uri:process.env.GOOGLE_REDIRECT_URI,grant_type:"authorization_code"});
+    const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error_description||"Google authorisation failed.");
+    let previous={};
+    const old=await pool.query("SELECT encrypted_payload FROM integration_credentials WHERE provider='google_calendar'");
+    if(old.rowCount) previous=decryptIntegration(old.rows[0].encrypted_payload);
+    if(!data.refresh_token&&!previous.refresh_token) throw new Error("Google did not return offline access. Reconnect and approve access again.");
+    await saveGoogleTokens({access_token:data.access_token,refresh_token:data.refresh_token||previous.refresh_token,expires_at:Date.now()+Number(data.expires_in||3600)*1000,scope:data.scope||previous.scope||""});
+    res.redirect("/?calendar=connected");
+  } catch(e) {
+    await pool.query("UPDATE integration_connections SET status='error',last_error=$1,updated_at=NOW() WHERE provider='google_calendar'",[String(e.message||"Connection failed").slice(0,500)]).catch(()=>{});
+    res.redirect("/?calendar=error");
+  }
+});
+
 app.get("/api/integrations", async (_req,res,next) => {
   try {
     const result=await pool.query("SELECT provider,status,account_label,connected_at,last_sync_at,last_error FROM integration_connections ORDER BY provider");
