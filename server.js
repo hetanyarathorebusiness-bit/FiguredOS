@@ -137,6 +137,15 @@ app.use("/api", (req, res, next) => {
   return requireAuth(req, res, next);
 });
 
+app.use("/api/leads/:id", async (req,res,next) => {
+  if(req.session?.role!=="counsellor") return next();
+  try {
+    const allowed=await pool.query("SELECT 1 FROM leads WHERE id=$1 AND assigned_to=$2",[req.params.id,req.session.userId]);
+    if(!allowed.rowCount) return res.status(404).json({error:"Enquiry not found."});
+    next();
+  } catch(e) { next(e); }
+});
+
 app.get("/api/dashboard", async (req, res, next) => {
   try {
     const scoped = req.session?.role === "counsellor";
@@ -242,13 +251,14 @@ app.get("/api/reports", requireRole("admin","manager"), async (_req, res, next) 
   } catch(e) { next(e); }
 });
 
-app.get("/api/counselling", async (_req, res, next) => {
+app.get("/api/counselling", async (req, res, next) => {
   try {
     const result = await pool.query(`SELECT c.*, l.full_name, l.email, l.phone, u.full_name AS counsellor_name
       FROM counselling_sessions c JOIN leads l ON l.id=c.lead_id
       LEFT JOIN team_users u ON u.id=c.counsellor_id
-      WHERE c.starts_at >= NOW() - INTERVAL '30 days'
-      ORDER BY c.starts_at ASC LIMIT 200`);
+      WHERE c.starts_at >= NOW() - INTERVAL '30 days' AND (
+        $1::boolean = FALSE OR c.counsellor_id=$2 OR l.assigned_to=$2
+      ) ORDER BY c.starts_at ASC LIMIT 200`,[req.session.role==='counsellor',req.session.userId||null]);
     res.json(result.rows);
   } catch(e) { next(e); }
 });
@@ -260,6 +270,7 @@ app.post("/api/counselling", requireRole("admin","manager","counsellor"), async 
     const starts=new Date(b.starts_at), ends=new Date(b.ends_at);
     if(!Number.isInteger(leadId)||!Number.isFinite(starts.getTime())||!Number.isFinite(ends.getTime())||ends<=starts)
       return res.status(400).json({error:"Choose a lead and valid start/end times."});
+    if(req.session.role==="counsellor") { const own=await pool.query("SELECT 1 FROM leads WHERE id=$1 AND assigned_to=$2",[leadId,req.session.userId]); if(!own.rowCount) return res.status(403).json({error:"You can only schedule counselling for enquiries assigned to you."}); }
     const result=await pool.query(`INSERT INTO counselling_sessions
       (lead_id,counsellor_id,title,starts_at,ends_at,meeting_url,notes)
       VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
@@ -304,8 +315,9 @@ app.post("/api/followups", async (req,res,next) => {
     const b=req.body||{}, leadId=Number(b.lead_id), channel=clean(b.channel,20), scheduled=new Date(b.scheduled_at), message=clean(b.message,4000);
     if(!Number.isInteger(leadId)||!["email","whatsapp","internal"].includes(channel)||!Number.isFinite(scheduled.getTime())||!message)
       return res.status(400).json({error:"Lead, channel, schedule and message are required."});
-    const lead=await pool.query("SELECT id,email,phone,email_opt_in,whatsapp_opt_in FROM leads WHERE id=$1",[leadId]);
+    const lead=await pool.query("SELECT id,email,phone,email_opt_in,whatsapp_opt_in,assigned_to FROM leads WHERE id=$1",[leadId]);
     if(!lead.rowCount) return res.status(404).json({error:"Enquiry not found."});
+    if(req.session.role==="counsellor" && String(lead.rows[0].assigned_to)!==String(req.session.userId)) return res.status(403).json({error:"You can only schedule follow-ups for enquiries assigned to you."});
     if(channel==="email" && (!lead.rows[0].email || !lead.rows[0].email_opt_in)) return res.status(409).json({error:"Email follow-up requires an email address and recorded email consent."});
     if(channel==="whatsapp" && (!lead.rows[0].phone || !lead.rows[0].whatsapp_opt_in)) return res.status(409).json({error:"WhatsApp follow-up requires a phone number and recorded WhatsApp consent."});
     const result=await pool.query("INSERT INTO followup_jobs(lead_id,channel,scheduled_at,message) VALUES($1,$2,$3,$4) RETURNING *",[leadId,channel,scheduled.toISOString(),message]);
