@@ -14,14 +14,20 @@ FiguredOS is an enquiry-management and counselling coordination MVP for service 
 1. Install Node.js 20 or later.
 2. Run `npm install`.
 3. Create a PostgreSQL database.
-4. Set `DATABASE_URL`, `APP_PASSWORD`, and `SESSION_SECRET`.
+4. Set `DATABASE_URL`, `WORKSPACE_SETUP_TOKEN`, and `SESSION_SECRET`.
 5. Run `npm start`.
 6. Open http://localhost:10000.
 
 ## Required environment variables
 - `DATABASE_URL`: PostgreSQL connection string (Neon supported).
-- `APP_PASSWORD`: workspace sign-in password.
+- `WORKSPACE_SETUP_TOKEN`: a temporary, high-entropy one-time code used by the client's designated administrator to claim the workspace. Share it through a secure channel, then remove it from the hosting environment after setup. It is not a normal login password.
 - `SESSION_SECRET`: long random string used to sign the session cookie.
+
+## Client ownership and access
+- The first administrator is created by the client using the one-time workspace setup flow. There is no permanent developer-owned application password.
+- The client administrator creates and manages employee accounts inside the workspace.
+- Developer maintenance access stays separate, through the source repository and hosting project with separately granted permissions. Do not use a client employee account for development.
+- Email, WhatsApp and Calendar integrations must use the client organisation's own business accounts and credentials. Never ask the client to send passwords or API secrets in chat.
 - `NODE_ENV`: set to `production` on hosted deployments.
 - `PORT`: hosting platform supplies this automatically.
 
