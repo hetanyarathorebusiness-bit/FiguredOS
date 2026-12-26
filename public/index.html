@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>FiguredOS — Enquiry Command Centre</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="loginView" class="login-shell">
+    <div class="login-card">
+      <div class="brand-mark">F<span>.</span></div>
+      <p class="eyebrow">ENQUIRY COMMAND CENTRE</p>
+      <h1>Make every enquiry count.</h1>
+      <p class="muted">Sign in to manage leads, prioritise prospects and keep follow-ups moving.</p>
+      <form id="loginForm">
+        <label for="password">Workspace password</label>
+        <input id="password" type="password" placeholder="Enter your password" required>
+        <button class="primary full" type="submit">Open FiguredOS <span>→</span></button>
+        <p id="loginError" class="error"></p>
+      </form>
+      <div class="login-foot">FIGUREDOS <span>•</span> PRIVATE WORKSPACE</div>
+    </div>
+  </div>
+
+  <div id="appView" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark small">F<span>.</span></div><div><strong>FiguredOS</strong><small>WORKSPACE</small></div></div>
+      <div class="side-label">WORKSPACE</div>
+      <button class="nav-item active" data-page="dashboard"><span>◫</span> Overview</button>
+      <button class="nav-item" data-page="leads"><span>◎</span> Enquiries <b id="navLeadCount">0</b></button>
+      <div class="side-label second">MANAGE</div>
+      <button class="nav-item" data-page="followups"><span>◷</span> Follow-ups</button>
+      <div class="sidebar-bottom"><div class="status-dot"></div><span>Workspace active</span><button id="logoutBtn" title="Sign out">↗</button></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><p class="eyebrow">FIGUREDOS / <span id="crumb">OVERVIEW</span></p><h2 id="pageTitle">Overview</h2></div>
+        <div class="top-actions"><span class="today" id="today"></span><button class="primary" id="addLeadTop">＋ Add enquiry</button></div>
+      </header>
+
+      <section id="dashboardPage" class="page">
+        <div class="welcome-row"><div><h3>Your pipeline, at a glance.</h3><p class="muted">A clear view of every enquiry and the next action to take.</p></div><span class="live-pill"><i></i> LIVE WORKSPACE</span></div>
+        <div class="stats-grid">
+          <article class="stat-card"><span class="stat-label">Total enquiries</span><strong id="statTotal">—</strong><small>All captured leads</small><div class="stat-icon">◎</div></article>
+          <article class="stat-card"><span class="stat-label">New this month</span><strong id="statNew">—</strong><small>Fresh opportunities</small><div class="stat-icon blue">✳</div></article>
+          <article class="stat-card"><span class="stat-label">Active pipeline</span><strong id="statActive">—</strong><small>Not yet closed</small><div class="stat-icon violet">↗</div></article>
+          <article class="stat-card alert-card"><span class="stat-label">Follow-ups overdue</span><strong id="statOverdue">—</strong><small>Needs attention</small><div class="stat-icon orange">◷</div></article>
+        </div>
+        <div class="content-grid">
+          <section class="panel pipeline-panel"><div class="panel-head"><div><h3>Pipeline overview</h3><p class="muted">Enquiries by current stage</p></div><button class="text-btn" data-goto="leads">View all →</button></div><div id="pipelineBars" class="pipeline-bars"><div class="empty">Loading pipeline…</div></div></section>
+          <section class="panel"><div class="panel-head"><div><h3>Next actions</h3><p class="muted">Upcoming follow-ups</p></div><button class="text-btn" data-goto="followups">View all →</button></div><div id="upcomingList" class="compact-list"><div class="empty">Loading…</div></div></section>
+        </div>
+        <section class="panel recent-panel"><div class="panel-head"><div><h3>Recently updated</h3><p class="muted">Latest movement in your pipeline</p></div><button class="text-btn" data-goto="leads">All enquiries →</button></div><div id="recentList" class="recent-list"><div class="empty">Loading…</div></div></section>
+      </section>
+
+      <section id="leadsPage" class="page hidden">
+        <div class="toolbar"><div class="search-wrap"><span>⌕</span><input id="searchInput" placeholder="Search name, email, programme or phone"></div><select id="statusFilter"><option value="all">All stages</option><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="follow-up">Follow-up</option><option value="counselling">Counselling</option><option value="enrolled">Enrolled</option><option value="lost">Lost</option></select><button class="primary" id="addLeadBtn">＋ Add enquiry</button></div>
+        <section class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>ENQUIRY</th><th>PROGRAMME</th><th>STAGE</th><th>LEAD SCORE</th><th>NEXT FOLLOW-UP</th><th></th></tr></thead><tbody id="leadsTable"><tr><td colspan="6" class="empty">Loading enquiries…</td></tr></tbody></table></div></section>
+      </section>
+
+      <section id="followupsPage" class="page hidden">
+        <div class="welcome-row"><div><h3>Never lose the next step.</h3><p class="muted">Follow-ups are ordered by urgency, with overdue items first.</p></div></div>
+        <section class="panel"><div id="followupList" class="followup-list"><div class="empty">Loading follow-ups…</div></div></section>
+      </section>
+    </main>
+  </div>
+
+  <div id="leadModal" class="modal hidden">
+    <div class="modal-backdrop" data-close="true"></div>
+    <section class="modal-card">
+      <div class="modal-head"><div><p class="eyebrow">NEW OPPORTUNITY</p><h3 id="modalTitle">Add an enquiry</h3></div><button class="icon-btn" data-close="true">×</button></div>
+      <form id="leadForm" class="lead-form">
+        <div class="form-grid">
+          <div class="field span-2"><label>Full name *</label><input name="full_name" required maxlength="120" placeholder="Prospect's name"></div>
+          <div class="field"><label>Email</label><input name="email" type="email" placeholder="name@example.com"></div>
+          <div class="field"><label>Phone</label><input name="phone" placeholder="+91…"></div>
+          <div class="field"><label>Enquiry source</label><select name="source"><option value="">Select source</option><option>Website</option><option>Phone call</option><option>WhatsApp</option><option>Referral</option><option>Social media</option><option>Other</option></select></div>
+          <div class="field"><label>Programme / interest</label><input name="program" placeholder="Programme or service"></div>
+          <div class="field"><label>Budget / readiness</label><input name="budget" placeholder="e.g. Ready to enrol"></div>
+          <div class="field"><label>Current stage</label><select name="status"><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="follow-up">Follow-up</option><option value="counselling">Counselling</option><option value="enrolled">Enrolled</option><option value="lost">Lost</option></select></div>
+          <div class="field span-2"><label>Next follow-up</label><input name="next_follow_up" type="datetime-local"></div>
+          <div class="field span-2"><label>Notes</label><textarea name="notes" rows="3" placeholder="Goals, questions, requirements or context…"></textarea></div>
+        </div>
+        <div class="modal-actions"><button type="button" class="secondary" data-close="true">Cancel</button><button class="primary" type="submit">Save enquiry <span>→</span></button></div>
+        <p id="formError" class="error"></p>
+      </form>
+    </section>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
