@@ -388,6 +388,10 @@ app.patch("/api/counselling/:id", requireRole("admin","manager","counsellor"), a
   } catch(e) { next(e); }
 });
 
+app.get("/api/team/options", requireRole("admin","manager"), async (_req,res,next) => {
+  try { const result=await pool.query("SELECT id,full_name,role FROM team_users WHERE active=TRUE ORDER BY full_name"); res.json(result.rows); }
+  catch(e) { next(e); }
+});
 app.get("/api/team", requireAdmin, async (_req,res,next) => {
   try {
     const result=await pool.query("SELECT id,full_name,email,role,active,created_at FROM team_users ORDER BY full_name");
