@@ -44,6 +44,10 @@ function requireAuth(req, res, next) {
   if (req.session && req.session.authenticated) return next();
   return res.status(401).json({ error: "Please sign in to continue." });
 }
+function requireAdmin(req,res,next) {
+  if(req.session?.role==="admin") return next();
+  return res.status(403).json({error:"Administrator access is required."});
+}
 
 function clean(value, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -159,11 +163,12 @@ app.post("/api/leads", async (req, res, next) => {
     const name = clean(b.full_name, 120);
     if (!name) return res.status(400).json({ error: "Lead name is required." });
     const result = await pool.query(`INSERT INTO leads
-      (full_name,email,phone,source,program,budget,status,notes,next_follow_up)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      (full_name,email,phone,source,program,budget,status,notes,next_follow_up,assigned_to,email_opt_in,whatsapp_opt_in)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
       [name, clean(b.email,160), clean(b.phone,40), clean(b.source,80), clean(b.program,120),
        clean(b.budget,80), clean(b.status,40) || "new", clean(b.notes,2000),
-       b.next_follow_up || null]);
+       b.next_follow_up || null, b.assigned_to ? Number(b.assigned_to) : null,
+       b.email_opt_in === true, b.whatsapp_opt_in === true]);
     const lead = result.rows[0];
     await pool.query("INSERT INTO activities (lead_id, action, details) VALUES ($1,$2,$3)",
       [lead.id, "Lead created", "Added to FiguredOS"]);
@@ -173,10 +178,10 @@ app.post("/api/leads", async (req, res, next) => {
 
 app.patch("/api/leads/:id", async (req, res, next) => {
   try {
-    const allowed = ["full_name","email","phone","source","program","budget","status","notes","next_follow_up"];
+    const allowed = ["full_name","email","phone","source","program","budget","status","notes","next_follow_up","assigned_to","email_opt_in","whatsapp_opt_in"];
     const fields = allowed.filter(k => Object.prototype.hasOwnProperty.call(req.body || {}, k));
     if (!fields.length) return res.status(400).json({ error: "No editable fields supplied." });
-    const values = fields.map(k => k === "next_follow_up" ? (req.body[k] || null) : clean(req.body[k], k === "notes" ? 2000 : 500));
+    const values = fields.map(k => k === "next_follow_up" ? (req.body[k] || null) : k === "assigned_to" ? (req.body[k] ? Number(req.body[k]) : null) : ["email_opt_in","whatsapp_opt_in"].includes(k) ? req.body[k] === true : clean(req.body[k], k === "notes" ? 2000 : 500));
     const sets = fields.map((k,i) => `${k} = $${i+1}`);
     values.push(req.params.id);
     const result = await pool.query(`UPDATE leads SET ${sets.join(", ")}, updated_at = NOW()
@@ -258,14 +263,14 @@ app.patch("/api/counselling/:id", async (req,res,next) => {
   } catch(e) { next(e); }
 });
 
-app.get("/api/team", async (_req,res,next) => {
+app.get("/api/team", requireAdmin, async (_req,res,next) => {
   try {
     const result=await pool.query("SELECT id,full_name,email,role,active,created_at FROM team_users ORDER BY full_name");
     res.json(result.rows);
   } catch(e) { next(e); }
 });
 
-app.post("/api/team", async (req,res,next) => {
+app.post("/api/team", requireAdmin, async (req,res,next) => {
   try {
     const b=req.body||{}, name=clean(b.full_name,120), email=clean(b.email,160).toLowerCase(), password=String(b.password||"");
     const role=["admin","manager","counsellor"].includes(b.role)?b.role:"counsellor";
