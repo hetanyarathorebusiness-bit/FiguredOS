@@ -44,10 +44,8 @@ function requireAuth(req, res, next) {
   if (req.session && req.session.authenticated) return next();
   return res.status(401).json({ error: "Please sign in to continue." });
 }
-function requireAdmin(req,res,next) {
-  if(req.session?.role==="admin") return next();
-  return res.status(403).json({error:"Administrator access is required."});
-}
+function requireAdmin(req,res,next) { if(req.session?.role==="admin") return next(); return res.status(403).json({error:"Administrator access is required."}); }
+function requireRole(...roles) { return (req,res,next) => roles.includes(req.session?.role) ? next() : res.status(403).json({error:"You do not have permission to perform this action."}); }
 
 function clean(value, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -95,7 +93,7 @@ app.post("/api/setup", async (req,res,next) => {
     const existing=await pool.query("SELECT EXISTS(SELECT 1 FROM team_users) AS has_admin");
     if(existing.rows[0].has_admin) return res.status(409).json({error:"Workspace has already been claimed. Ask an existing administrator to invite you."});
     const name=clean(req.body?.full_name,120), email=clean(req.body?.email,160).toLowerCase(), password=String(req.body?.password||"");
-    if(!name || !/^\\S+@\\S+\\.\\S+$/.test(email) || password.length<12)
+    if(!name || !/^\S+@\S+\.\S+$/.test(email) || password.length<12)
       return res.status(400).json({error:"Enter your name, a valid business email and a password of at least 12 characters."});
     const salt=crypto.randomBytes(16).toString("hex");
     const hash=crypto.scryptSync(password,salt,64).toString("hex");
@@ -233,7 +231,7 @@ app.post("/api/leads/:id/activities", async (req, res, next) => {
 });
 
 
-app.get("/api/reports", async (_req, res, next) => {
+app.get("/api/reports", requireRole("admin","manager"), async (_req, res, next) => {
   try {
     const [funnel, monthly, source, conversion] = await Promise.all([
       pool.query("SELECT status, COUNT(*)::int AS count FROM leads GROUP BY status ORDER BY count DESC"),
@@ -256,7 +254,7 @@ app.get("/api/counselling", async (_req, res, next) => {
   } catch(e) { next(e); }
 });
 
-app.post("/api/counselling", async (req, res, next) => {
+app.post("/api/counselling", requireRole("admin","manager","counsellor"), async (req, res, next) => {
   try {
     const b=req.body||{};
     const leadId=Number(b.lead_id);
@@ -273,7 +271,7 @@ app.post("/api/counselling", async (req, res, next) => {
   } catch(e) { next(e); }
 });
 
-app.patch("/api/counselling/:id", async (req,res,next) => {
+app.patch("/api/counselling/:id", requireRole("admin","manager","counsellor"), async (req,res,next) => {
   try {
     const status=clean(req.body?.status,20);
     if(!["scheduled","completed","cancelled","no_show"].includes(status)) return res.status(400).json({error:"Invalid appointment status."});
@@ -312,6 +310,25 @@ app.post("/api/followups", async (req,res,next) => {
   } catch(e) { next(e); }
 });
 
+app.get("/api/followup-jobs", requireRole("admin","manager"), async (_req,res,next) => {
+  try {
+    const result=await pool.query(`SELECT j.*,l.full_name,l.email,l.phone FROM followup_jobs j JOIN leads l ON l.id=j.lead_id ORDER BY j.scheduled_at DESC LIMIT 250`);
+    res.json(result.rows);
+  } catch(e) { next(e); }
+});
+app.patch("/api/followup-jobs/:id", requireRole("admin","manager"), async (req,res,next) => {
+  try {
+    const status=clean(req.body?.status,20);
+    if(!["pending","cancelled"].includes(status)) return res.status(400).json({error:"Only pending jobs can be cancelled or kept pending."});
+    const result=await pool.query("UPDATE followup_jobs SET status=$1,updated_at=NOW() WHERE id=$2 AND status='pending' RETURNING *",[status,req.params.id]);
+    if(!result.rowCount) return res.status(404).json({error:"Pending follow-up not found."});
+    res.json(result.rows[0]);
+  } catch(e) { next(e); }
+});
+app.get("/api/activities", requireRole("admin","manager"), async (_req,res,next) => {
+  try { const result=await pool.query(`SELECT a.*,l.full_name FROM activities a JOIN leads l ON l.id=a.lead_id ORDER BY a.created_at DESC LIMIT 100`); res.json(result.rows); }
+  catch(e) { next(e); }
+});
 app.get("/api/integrations", async (_req,res,next) => {
   try {
     const result=await pool.query("SELECT provider,status,account_label,connected_at,last_sync_at,last_error FROM integration_connections ORDER BY provider");
