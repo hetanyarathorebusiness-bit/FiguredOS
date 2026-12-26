@@ -27,3 +27,11 @@ CREATE TABLE IF NOT EXISTS activities (
 );
 
 CREATE INDEX IF NOT EXISTS activities_lead_idx ON activities(lead_id, created_at DESC);
+
+-- Additive workflow extensions for counselling coordination and team assignment.
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS assigned_to VARCHAR(120) DEFAULT '';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS counselling_at TIMESTAMPTZ;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS counselling_mode VARCHAR(40) DEFAULT '';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS counselling_notes TEXT DEFAULT '';
+CREATE INDEX IF NOT EXISTS leads_counselling_idx ON leads(counselling_at);
+CREATE INDEX IF NOT EXISTS leads_assigned_idx ON leads(assigned_to);
