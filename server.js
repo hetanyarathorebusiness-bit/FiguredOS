@@ -488,8 +488,8 @@ app.get("/api/integrations", async (_req,res,next) => {
     res.json({connections:result.rows,configured:{
       email:!!(process.env.SMTP_HOST&&process.env.SMTP_USER&&process.env.SMTP_PASS),
       whatsapp:!!(process.env.WHATSAPP_TOKEN&&process.env.WHATSAPP_PHONE_NUMBER_ID),
-      google_calendar:!!(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET&&process.env.GOOGLE_REDIRECT_URI)
-    }});
+      google_calendar:!!(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET&&process.env.GOOGLE_REDIRECT_URI&&process.env.INTEGRATION_ENCRYPTION_KEY)
+    },automationEnabled:process.env.FOLLOWUP_AUTOMATION_ENABLED==="true"});
   } catch(e) { next(e); }
 });
 
