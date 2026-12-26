@@ -18,7 +18,9 @@
       <h1>Make every enquiry count.</h1>
       <p class="muted">Sign in to manage leads, prioritise prospects and keep follow-ups moving.</p>
       <form id="loginForm">
-        <label for="password">Workspace password</label>
+        <label for="email">Team email <span class="muted">(leave blank for workspace owner)</span></label>
+        <input id="email" type="email" placeholder="name@company.com">
+        <label for="password" style="margin-top:14px">Password</label>
         <input id="password" type="password" placeholder="Enter your password" required>
         <button class="primary full" type="submit">Open FiguredOS <span>→</span></button>
         <p id="loginError" class="error"></p>
