@@ -5,6 +5,7 @@ const { Pool } = require("pg");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const nodemailer = require("nodemailer");
 
 const app = express();
 const port = process.env.PORT || 10000;
@@ -344,7 +345,56 @@ app.get("/api/integrations", async (_req,res,next) => {
   } catch(e) { next(e); }
 });
 
-app.use(express.static(path.join(__dirname, "public")));
+
+async function processDueFollowups() {
+  if (process.env.FOLLOWUP_AUTOMATION_ENABLED !== "true") return;
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const picked=await client.query(`SELECT j.*,l.email,l.phone,l.email_opt_in,l.whatsapp_opt_in
+      FROM followup_jobs j JOIN leads l ON l.id=j.lead_id
+      WHERE j.status='pending' AND j.scheduled_at<=NOW()
+      ORDER BY j.scheduled_at ASC LIMIT 10 FOR UPDATE OF j SKIP LOCKED`);
+    for(const job of picked.rows) {
+      let status="sent", error="", providerId="", recipient="";
+      try {
+        if(job.channel==="internal") {
+          recipient="Workspace";
+        } else if(job.channel==="email") {
+          if(!job.email || !job.email_opt_in) throw new Error("Missing email or recorded consent.");
+          if(!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) throw new Error("Email provider is not configured.");
+          const transporter=nodemailer.createTransport({
+            host:process.env.SMTP_HOST,port:Number(process.env.SMTP_PORT||587),
+            secure:process.env.SMTP_SECURE==="true",
+            auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}
+          });
+          const info=await transporter.sendMail({from:process.env.SMTP_FROM||process.env.SMTP_USER,to:job.email,subject:process.env.FOLLOWUP_EMAIL_SUBJECT||"Following up on your enquiry",text:job.message});
+          recipient=job.email;providerId=info.messageId||"";
+        } else if(job.channel==="whatsapp") {
+          if(!job.phone || !job.whatsapp_opt_in) throw new Error("Missing phone or recorded consent.");
+          if(!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_NUMBER_ID) throw new Error("WhatsApp provider is not configured.");
+          const version=process.env.WHATSAPP_API_VERSION||"v22.0";
+          const response=await fetch(`https://graph.facebook.com/${version}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`,{
+            method:"POST",headers:{Authorization:"Bearer "+process.env.WHATSAPP_TOKEN,"Content-Type":"application/json"},
+            body:JSON.stringify({messaging_product:"whatsapp",recipient_type:"individual",to:job.phone.replace(/[^0-9]/g,""),type:"text",text:{preview_url:false,body:job.message}})
+          });
+          const data=await response.json().catch(()=>({}));
+          if(!response.ok) throw new Error(data.error?.message||"WhatsApp delivery failed.");
+          recipient=job.phone;providerId=data.messages?.[0]?.id||"";
+        }
+      } catch(e) { status="failed";error=String(e.message||"Delivery failed").slice(0,1000); }
+      await client.query("UPDATE followup_jobs SET status=$1,provider_message_id=$2,error=$3,updated_at=NOW() WHERE id=$4",[status,providerId,error,job.id]);
+      await client.query("INSERT INTO notification_log(lead_id,channel,recipient,subject,body,status,provider_message_id,error,sent_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $6='sent' THEN NOW() ELSE NULL END)",
+        [job.lead_id,job.channel,recipient||job.email||job.phone||"Unavailable",job.channel==="email"?(process.env.FOLLOWUP_EMAIL_SUBJECT||"Following up on your enquiry"):"",job.message,status,providerId,error]);
+    }
+    await client.query("COMMIT");
+  } catch(e) {
+    await client.query("ROLLBACK").catch(()=>{});
+    console.error("Follow-up worker error:",e.message);
+  } finally { client.release(); }
+}
+setInterval(()=>processDueFollowups().catch(e=>console.error("Follow-up worker:",e.message)),30000);
+\napp.use(express.static(path.join(__dirname, "public")));
 app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 
 app.use((err, _req, res, _next) => {
