@@ -47,3 +47,22 @@ CREATE TABLE IF NOT EXISTS integration_events (
   UNIQUE(source, external_id)
 );
 CREATE INDEX IF NOT EXISTS integration_events_received_idx ON integration_events(received_at DESC);
+
+
+-- Zoho CRM OAuth connection and per-lead sync mapping. Tokens are encrypted by the app.
+CREATE TABLE IF NOT EXISTS zoho_connections (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  access_token_enc TEXT,
+  refresh_token_enc TEXT NOT NULL,
+  api_domain TEXT NOT NULL DEFAULT 'https://www.zohoapis.in',
+  expires_at TIMESTAMPTZ,
+  connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_sync_at TIMESTAMPTZ,
+  org_name VARCHAR(200),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS zoho_lead_sync (
+  lead_id BIGINT PRIMARY KEY REFERENCES leads(id) ON DELETE CASCADE,
+  zoho_record_id VARCHAR(80) NOT NULL,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
