@@ -102,13 +102,15 @@ app.get("/api/dashboard", async (_req, res, next) => {
       pool.query(`SELECT COUNT(*)::int AS total,
         COUNT(*) FILTER (WHERE created_at >= date_trunc('month', NOW()))::int AS new_this_month,
         COUNT(*) FILTER (WHERE status NOT IN ('enrolled','lost'))::int AS active,
+        COUNT(*) FILTER (WHERE status = 'enrolled')::int AS enrolled,
+        COUNT(*) FILTER (WHERE counselling_at IS NOT NULL AND counselling_at >= NOW() AND status NOT IN ('enrolled','lost'))::int AS upcoming_counselling,
         COUNT(*) FILTER (WHERE next_follow_up IS NOT NULL AND next_follow_up <= NOW() AND status NOT IN ('enrolled','lost'))::int AS overdue
         FROM leads`),
       pool.query("SELECT status, COUNT(*)::int AS count FROM leads GROUP BY status ORDER BY count DESC"),
       pool.query(`SELECT id, full_name, program, status, next_follow_up FROM leads
         WHERE next_follow_up IS NOT NULL AND status NOT IN ('enrolled','lost')
         ORDER BY next_follow_up ASC LIMIT 8`),
-      pool.query(`SELECT id, full_name, status, created_at FROM leads ORDER BY updated_at DESC LIMIT 6`)
+      pool.query(`SELECT id, full_name, status, updated_at FROM leads ORDER BY updated_at DESC LIMIT 6`)
     ]);
     res.json({ totals: totals.rows[0], statuses: statuses.rows, upcoming: upcoming.rows, recent: recent.rows });
   } catch (e) { next(e); }
@@ -141,11 +143,12 @@ app.post("/api/leads", async (req, res, next) => {
     const name = clean(b.full_name, 120);
     if (!name) return res.status(400).json({ error: "Lead name is required." });
     const result = await pool.query(`INSERT INTO leads
-      (full_name,email,phone,source,program,budget,status,notes,next_follow_up)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      (full_name,email,phone,source,program,budget,status,notes,next_follow_up,assigned_to,counselling_at,counselling_mode,counselling_notes)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
       [name, clean(b.email,160), clean(b.phone,40), clean(b.source,80), clean(b.program,120),
        clean(b.budget,80), clean(b.status,40) || "new", clean(b.notes,2000),
-       b.next_follow_up || null]);
+       b.next_follow_up || null, clean(b.assigned_to,120), b.counselling_at || null,
+       clean(b.counselling_mode,40), clean(b.counselling_notes,2000)]);
     const lead = result.rows[0];
     await pool.query("INSERT INTO activities (lead_id, action, details) VALUES ($1,$2,$3)",
       [lead.id, "Lead created", "Added to FiguredOS"]);
@@ -155,10 +158,10 @@ app.post("/api/leads", async (req, res, next) => {
 
 app.patch("/api/leads/:id", async (req, res, next) => {
   try {
-    const allowed = ["full_name","email","phone","source","program","budget","status","notes","next_follow_up"];
+    const allowed = ["full_name","email","phone","source","program","budget","status","notes","next_follow_up","assigned_to","counselling_at","counselling_mode","counselling_notes"];
     const fields = allowed.filter(k => Object.prototype.hasOwnProperty.call(req.body || {}, k));
     if (!fields.length) return res.status(400).json({ error: "No editable fields supplied." });
-    const values = fields.map(k => k === "next_follow_up" ? (req.body[k] || null) : clean(req.body[k], k === "notes" ? 2000 : 500));
+    const values = fields.map(k => ["next_follow_up","counselling_at"].includes(k) ? (req.body[k] || null) : clean(req.body[k], ["notes","counselling_notes"].includes(k) ? 2000 : 500));
     const sets = fields.map((k,i) => `${k} = $${i+1}`);
     values.push(req.params.id);
     const result = await pool.query(`UPDATE leads SET ${sets.join(", ")}, updated_at = NOW()
@@ -168,6 +171,31 @@ app.patch("/api/leads/:id", async (req, res, next) => {
     await pool.query("INSERT INTO activities (lead_id, action, details) VALUES ($1,$2,$3)",
       [lead.id, "Lead updated", "Updated: " + fields.join(", ")]);
     res.json({ ...lead, score: scoreLead(lead) });
+  } catch (e) { next(e); }
+});
+
+app.get("/api/counselling", async (_req, res, next) => {
+  try {
+    const result = await pool.query(`SELECT id, full_name, email, phone, program, status, assigned_to,
+      counselling_at, counselling_mode, counselling_notes
+      FROM leads WHERE counselling_at IS NOT NULL
+      ORDER BY counselling_at ASC LIMIT 250`);
+    res.json(result.rows);
+  } catch (e) { next(e); }
+});
+
+app.get("/api/reports", async (_req, res, next) => {
+  try {
+    const [stages, sources, monthly] = await Promise.all([
+      pool.query("SELECT status, COUNT(*)::int AS count FROM leads GROUP BY status ORDER BY count DESC"),
+      pool.query("SELECT COALESCE(NULLIF(source,''),'Unspecified') AS source, COUNT(*)::int AS count FROM leads GROUP BY 1 ORDER BY count DESC LIMIT 8"),
+      pool.query(`SELECT TO_CHAR(date_trunc('month', created_at), 'Mon YYYY') AS month,
+        COUNT(*)::int AS enquiries,
+        COUNT(*) FILTER (WHERE status = 'enrolled')::int AS enrolled
+        FROM leads WHERE created_at >= NOW() - INTERVAL '6 months'
+        GROUP BY date_trunc('month', created_at) ORDER BY date_trunc('month', created_at)`)
+    ]);
+    res.json({ stages: stages.rows, sources: sources.rows, monthly: monthly.rows });
   } catch (e) { next(e); }
 });
 
