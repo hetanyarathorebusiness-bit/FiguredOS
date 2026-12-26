@@ -73,15 +73,33 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 
-app.post("/api/login", (req, res) => {
-  const configured = process.env.APP_PASSWORD;
-  if (!configured) return res.status(503).json({ error: "APP_PASSWORD has not been configured." });
-  const supplied = Buffer.from(String(req.body.password || ""));
-  const expected = Buffer.from(configured);
-  const valid = supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
-  if (!valid) return res.status(401).json({ error: "Incorrect password." });
-  req.session = { authenticated: true };
-  res.json({ ok: true });
+app.post("/api/login", async (req, res, next) => {
+  try {
+    const email=clean(req.body?.email,160).toLowerCase();
+    const password=String(req.body?.password||"");
+    const configured=process.env.APP_PASSWORD||"";
+    const supplied=Buffer.from(password);
+    const expected=Buffer.from(configured);
+    const ownerValid=!!configured && supplied.length===expected.length && crypto.timingSafeEqual(supplied,expected);
+    if(ownerValid) {
+      req.session={authenticated:true,role:"admin",userId:null};
+      return res.json({ok:true,role:"admin"});
+    }
+    if(email && password) {
+      const result=await pool.query("SELECT id,full_name,email,password_hash,role FROM team_users WHERE email=$1 AND active=TRUE",[email]);
+      const user=result.rows[0];
+      if(user) {
+        const [salt,stored]=String(user.password_hash).split(":");
+        const derived=crypto.scryptSync(password,salt,64);
+        const saved=Buffer.from(stored||"","hex");
+        if(saved.length===derived.length && crypto.timingSafeEqual(saved,derived)) {
+          req.session={authenticated:true,role:user.role,userId:user.id,userName:user.full_name};
+          return res.json({ok:true,role:user.role,name:user.full_name});
+        }
+      }
+    }
+    return res.status(401).json({error:"Incorrect email or password."});
+  } catch(e) { next(e); }
 });
 
 app.post("/api/logout", (_req, res) => {
