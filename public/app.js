@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 let leadsCache = [];
 let toastTimer;
+let editingLeadId = null;
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
@@ -33,23 +34,25 @@ $("loginForm").addEventListener("submit", async e => {
 });
 $("logoutBtn").addEventListener("click", async () => { await api("/api/logout",{method:"POST"}); location.reload(); });
 function go(page) {
-  ["dashboard","leads","followups"].forEach(p => $(p+"Page").classList.toggle("hidden",p!==page));
+  ["dashboard","leads","followups","counselling","reports"].forEach(p => $(p+"Page").classList.toggle("hidden",p!==page));
   document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active",b.dataset.page===page));
-  $("pageTitle").textContent = page==="dashboard"?"Overview":page==="leads"?"Enquiries":"Follow-ups";
+  $("pageTitle").textContent = ({dashboard:"Overview",leads:"Enquiries",followups:"Follow-ups",counselling:"Counselling",reports:"Reports"})[page];
   $("crumb").textContent = page.toUpperCase();
-  if(page==="dashboard") loadDashboard(); if(page==="leads") loadLeads(); if(page==="followups") loadFollowups();
+  if(page==="dashboard") loadDashboard(); if(page==="leads") loadLeads(); if(page==="followups") loadFollowups(); if(page==="counselling") loadCounselling(); if(page==="reports") loadReports();
 }
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
 document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.goto)));
-function openModal() { $("leadForm").reset(); $("formError").textContent=""; $("modalTitle").textContent="Add an enquiry"; $("leadModal").classList.remove("hidden"); }
+function openModal() { editingLeadId=null; $("leadForm").reset(); $("formError").textContent=""; $("modalTitle").textContent="Add an enquiry"; $("leadModal").classList.remove("hidden"); }
+function toLocalInput(value) { if(!value) return ""; const d=new Date(value); const local=new Date(d.getTime()-d.getTimezoneOffset()*60000); return local.toISOString().slice(0,16); }
+function openEditModal(id) { const lead=leadsCache.find(x=>String(x.id)===String(id)); if(!lead)return; editingLeadId=String(id); $("leadForm").reset(); $("formError").textContent=""; $("modalTitle").textContent="Update enquiry"; for(const [key,value] of Object.entries(lead)) { const field=$("leadForm").elements.namedItem(key); if(field) field.value=["next_follow_up","counselling_at"].includes(key)?toLocalInput(value):(value??""); } $("leadModal").classList.remove("hidden"); }
 function closeModal() { $("leadModal").classList.add("hidden"); }
 $("addLeadTop").addEventListener("click",openModal); $("addLeadBtn").addEventListener("click",openModal);
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",closeModal));
 $("leadForm").addEventListener("submit",async e=>{
   e.preventDefault(); $("formError").textContent="";
   const body=Object.fromEntries(new FormData(e.target).entries());
-  if(body.next_follow_up) body.next_follow_up=new Date(body.next_follow_up).toISOString(); else body.next_follow_up=null;
-  try { await api("/api/leads",{method:"POST",body:JSON.stringify(body)}); closeModal(); toast("Enquiry added to your pipeline."); loadDashboard(); if(!$("leadsPage").classList.contains("hidden"))loadLeads(); }
+  for(const key of ["next_follow_up","counselling_at"]) if(body[key]) body[key]=new Date(body[key]).toISOString(); else body[key]=null;
+  try { await api(editingLeadId?("/api/leads/"+editingLeadId):"/api/leads",{method:editingLeadId?"PATCH":"POST",body:JSON.stringify(body)}); closeModal(); toast(editingLeadId?"Enquiry updated.":"Enquiry added to your pipeline."); editingLeadId=null; loadDashboard(); if(!$("leadsPage").classList.contains("hidden"))loadLeads(); }
   catch(err){$("formError").textContent=err.message;}
 });
 async function loadDashboard(){
@@ -61,7 +64,7 @@ async function loadDashboard(){
     const counts=Object.fromEntries(d.statuses.map(x=>[x.status,x.count])); const max=Math.max(1,...Object.values(counts));
     $("pipelineBars").innerHTML=order.map(s=>`<div class="bar-row"><span>${stageLabel(s)}</span><div class="bar-track"><div class="bar-fill" style="width:${(counts[s]||0)/max*100}%"></div></div><strong>${counts[s]||0}</strong></div>`).join("");
     $("upcomingList").innerHTML=d.upcoming.length?d.upcoming.map(x=>{const dt=new Date(x.next_follow_up);return `<div class="compact-item"><div class="date-tile">${dt.toLocaleDateString("en-IN",{day:"2-digit",month:"short"})}</div><div><strong>${esc(x.full_name)}</strong><small>${esc(x.program||"Enquiry")} · ${esc(stageLabel(x.status||""))}</small></div><span class="due">${dt<Date.now()?"Overdue":dt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}</span></div>`;}).join(""):'<div class="empty">No follow-ups scheduled yet.</div>';
-    $("recentList").innerHTML=d.recent.length?d.recent.map(x=>`<div class="recent-row"><div><strong>${esc(x.full_name)}</strong><small>Updated ${fmtDate(x.created_at)}</small></div><span class="badge-stage ${stageClass(x.status)}">${stageLabel(x.status)}</span><span>${fmtDate(x.created_at)}</span><span></span></div>`).join(""):'<div class="empty">Your latest enquiries will appear here.</div>';
+    $("recentList").innerHTML=d.recent.length?d.recent.map(x=>`<div class="recent-row"><div><strong>${esc(x.full_name)}</strong><small>Updated ${fmtDate(x.updated_at)}</small></div><span class="badge-stage ${stageClass(x.status)}">${stageLabel(x.status)}</span><span>${fmtDate(x.created_at)}</span><span></span></div>`).join(""):'<div class="empty">Your latest enquiries will appear here.</div>';
   }catch(e){toast(e.message);}
 }
 async function loadLeads(){
@@ -69,7 +72,7 @@ async function loadLeads(){
     const q=encodeURIComponent($("searchInput").value||"");const status=encodeURIComponent($("statusFilter").value||"all");
     leadsCache=await api("/api/leads?q="+q+"&status="+status); $("navLeadCount").textContent=leadsCache.length;
     $("leadsTable").innerHTML=leadsCache.length?leadsCache.map(l=>`<tr><td><strong>${esc(l.full_name)}</strong><small>${esc(l.email||l.phone||"No contact details")}</small></td><td>${esc(l.program||"—")}</td><td><span class="badge-stage ${stageClass(l.status)}">${stageLabel(l.status)}</span></td><td><span class="score">${l.score}/100</span></td><td>${fmtDate(l.next_follow_up,true)}</td><td><button class="row-action" data-edit="${l.id}">Update stage</button></td></tr>`).join(""):'<tr><td colspan="6" class="empty">No matching enquiries. Add your first one.</td></tr>';
-    document.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>quickUpdate(b.dataset.edit)));
+    document.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>openEditModal(b.dataset.edit)));
   }catch(e){toast(e.message);}
 }
 async function quickUpdate(id){
@@ -85,6 +88,12 @@ async function loadFollowups(){
     const list=await api("/api/leads"); const items=list.filter(x=>x.next_follow_up&& !["enrolled","lost"].includes(x.status)).sort((a,b)=>new Date(a.next_follow_up)-new Date(b.next_follow_up));
     $("followupList").innerHTML=items.length?items.map(x=>{const d=new Date(x.next_follow_up);return `<div class="followup-row"><div class="followup-date"><div>${d.toLocaleDateString("en-IN",{month:"short"}).toUpperCase()}<span>${d.getDate()}</span></div></div><div class="followup-info"><strong>${esc(x.full_name)}</strong><p>${esc(x.program||"Enquiry")} · ${esc(x.phone||x.email||"No contact")} · ${d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}</p></div><span class="followup-state">${d<Date.now()?"OVERDUE":"UPCOMING"}</span></div>`;}).join(""):'<div class="empty">No follow-ups scheduled. Add a next-action date to an enquiry.</div>';
   }catch(e){toast(e.message);}
+}
+async function loadCounselling(){
+ try{const items=await api("/api/counselling");$("counsellingList").innerHTML=items.length?items.map(x=>{const d=new Date(x.counselling_at),past=d<Date.now();return `<div class="followup-row"><div class="followup-date"><div>${d.toLocaleDateString("en-IN",{month:"short"}).toUpperCase()}<span>${d.getDate()}</span></div></div><div class="followup-info"><strong>${esc(x.full_name)}</strong><p>${esc(x.program||"Enquiry")} · ${esc(x.assigned_to||"Unassigned")} · ${esc(x.counselling_mode||"Mode not set")}</p><p>${esc(x.phone||x.email||"No contact details")} ${x.counselling_notes?"· "+esc(x.counselling_notes):""}</p></div><span class="followup-state">${past?"PAST":"UPCOMING"} · ${d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}</span><button class="row-action" data-counselling-edit="${x.id}">Manage</button></div>`;}).join(""):'<div class="empty">No counselling sessions scheduled. Add a date to an enquiry to see it here.</div>';document.querySelectorAll("[data-counselling-edit]").forEach(b=>b.addEventListener("click",()=>{go("leads");loadLeads().then(()=>openEditModal(b.dataset.counsellingEdit));}));}catch(e){toast(e.message);}
+}
+async function loadReports(){
+ try{const r=await api("/api/reports");const maxStage=Math.max(1,...r.stages.map(x=>x.count)),maxSource=Math.max(1,...r.sources.map(x=>x.count));$("reportStages").innerHTML=r.stages.length?r.stages.map(x=>`<div class="bar-row"><span>${esc(stageLabel(x.status))}</span><div class="bar-track"><div class="bar-fill" style="width:${x.count/maxStage*100}%"></div></div><strong>${x.count}</strong></div>`).join(""):'<div class="empty">No pipeline data yet.</div>';$("reportSources").innerHTML=r.sources.length?r.sources.map(x=>`<div class="bar-row"><span>${esc(x.source)}</span><div class="bar-track"><div class="bar-fill" style="width:${x.count/maxSource*100}%"></div></div><strong>${x.count}</strong></div>`).join(""):'<div class="empty">No source data yet.</div>';$("reportMonthly").innerHTML=r.monthly.length?r.monthly.map(x=>`<div class="recent-row"><strong>${esc(x.month)}</strong><span>${x.enquiries} enquiries</span><span>${x.enrolled} enrolled</span></div>`).join(""):'<div class="empty">Monthly activity will appear as enquiries are added.';}catch(e){toast(e.message);}
 }
 function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 let searchTimer; $("searchInput").addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(loadLeads,250);}); $("statusFilter").addEventListener("change",loadLeads);
