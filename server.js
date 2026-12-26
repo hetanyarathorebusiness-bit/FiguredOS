@@ -151,6 +151,7 @@ app.get("/api/setup/status", async (_req,res,next) => {
 });
 
 app.post("/api/setup", limitAuth, async (req,res,next) => {
+  const client=await pool.connect();
   try {
     const token=String(req.body?.setup_token||"");
     const configured=process.env.WORKSPACE_SETUP_TOKEN||"";
@@ -158,17 +159,24 @@ app.post("/api/setup", limitAuth, async (req,res,next) => {
     const supplied=Buffer.from(token), expected=Buffer.from(configured);
     if(!token || supplied.length!==expected.length || !crypto.timingSafeEqual(supplied,expected))
       return res.status(403).json({error:"Invalid one-time setup code."});
-    const existing=await pool.query("SELECT EXISTS(SELECT 1 FROM team_users) AS has_admin");
-    if(existing.rows[0].has_admin) return res.status(409).json({error:"Workspace has already been claimed. Ask an existing administrator to invite you."});
     const name=clean(req.body?.full_name,120), email=clean(req.body?.email,160).toLowerCase(), password=String(req.body?.password||"");
     if(!name || !/^\S+@\S+\.\S+$/.test(email) || password.length<12)
       return res.status(400).json({error:"Enter your name, a valid business email and a password of at least 12 characters."});
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(68420126)");
+    const existing=await client.query("SELECT EXISTS(SELECT 1 FROM team_users) AS has_admin");
+    if(existing.rows[0].has_admin) { await client.query("ROLLBACK"); return res.status(409).json({error:"Workspace has already been claimed. Ask an existing administrator to invite you."}); }
     const salt=crypto.randomBytes(16).toString("hex");
     const hash=crypto.scryptSync(password,salt,64).toString("hex");
-    const result=await pool.query("INSERT INTO team_users(full_name,email,password_hash,role) VALUES($1,$2,$3,'admin') RETURNING id,full_name,email,role",[name,email,salt+":"+hash]);
+    const result=await client.query("INSERT INTO team_users(full_name,email,password_hash,role) VALUES($1,$2,$3,'admin') RETURNING id,full_name,email,role",[name,email,salt+":"+hash]);
+    await client.query("COMMIT");
     req.session={authenticated:true,role:"admin",userId:result.rows[0].id,userName:name};
     res.status(201).json({ok:true,role:"admin",name});
-  } catch(e) { if(e.code==="23505") return res.status(409).json({error:"That business email is already registered."}); next(e); }
+  } catch(e) {
+    await client.query("ROLLBACK").catch(()=>{});
+    if(e.code==="23505") return res.status(409).json({error:"That business email is already registered."});
+    next(e);
+  } finally { client.release(); }
 });
 
 app.post("/api/login", limitAuth, async (req, res, next) => {
