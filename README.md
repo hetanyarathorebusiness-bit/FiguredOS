@@ -8,7 +8,12 @@ FiguredOS is an enquiry-management and counselling coordination MVP for service 
 - Lead qualification score (transparent rule-based score)
 - Pipeline stages: new, contacted, qualified, follow-up, counselling, enrolled, lost
 - Follow-up date scheduling and overdue visibility
-- Dashboard metrics and activity history
+- Counselling appointment scheduling, mode and session notes
+- Assign enquiries to a counsellor or team owner
+- Dedicated counselling schedule view
+- Pipeline and enquiry-source reporting with monthly activity
+- Editable enquiry records and activity history
+- Responsive layout for desktop and mobile
 
 ## Run locally
 1. Install Node.js 20 or later.
@@ -26,7 +31,7 @@ FiguredOS is an enquiry-management and counselling coordination MVP for service 
 - `PORT`: hosting platform supplies this automatically.
 
 ## Important integration note
-Zoho CRM integration is not implemented in this MVP. The app is structured so a Zoho sync layer can be added after reviewing the client's Zoho modules, fields, permissions and workflow requirements. Do not represent the integration as live until it has been configured and tested.
+Zoho CRM syncing is intentionally deferred until the client provides access and confirms their modules, fields, permissions and workflow requirements. Do not represent the integration as live until it has been configured and tested. Team assignment is currently a workspace-level owner field; individual team logins and role-based permissions are not implemented. Email, WhatsApp and calendar-provider connections are not active until the client authorises and supplies the required access.
 
 ## Deployment
 Designed for a Node web service on Render with a managed PostgreSQL database such as Neon. Configure the environment variables in the hosting dashboard; never commit credentials to Git.
