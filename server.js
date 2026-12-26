@@ -77,18 +77,38 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 
+app.get("/api/setup/status", async (_req,res,next) => {
+  try {
+    const result=await pool.query("SELECT EXISTS(SELECT 1 FROM team_users) AS has_admin");
+    res.json({needsSetup:!result.rows[0].has_admin});
+  } catch(e) { next(e); }
+});
+
+app.post("/api/setup", async (req,res,next) => {
+  try {
+    const token=String(req.body?.setup_token||"");
+    const configured=process.env.WORKSPACE_SETUP_TOKEN||"";
+    if(!configured) return res.status(503).json({error:"Workspace setup has not been enabled by the deployment administrator."});
+    const supplied=Buffer.from(token), expected=Buffer.from(configured);
+    if(!token || supplied.length!==expected.length || !crypto.timingSafeEqual(supplied,expected))
+      return res.status(403).json({error:"Invalid one-time setup code."});
+    const existing=await pool.query("SELECT EXISTS(SELECT 1 FROM team_users) AS has_admin");
+    if(existing.rows[0].has_admin) return res.status(409).json({error:"Workspace has already been claimed. Ask an existing administrator to invite you."});
+    const name=clean(req.body?.full_name,120), email=clean(req.body?.email,160).toLowerCase(), password=String(req.body?.password||"");
+    if(!name || !/^\\S+@\\S+\\.\\S+$/.test(email) || password.length<12)
+      return res.status(400).json({error:"Enter your name, a valid business email and a password of at least 12 characters."});
+    const salt=crypto.randomBytes(16).toString("hex");
+    const hash=crypto.scryptSync(password,salt,64).toString("hex");
+    const result=await pool.query("INSERT INTO team_users(full_name,email,password_hash,role) VALUES($1,$2,$3,'admin') RETURNING id,full_name,email,role",[name,email,salt+":"+hash]);
+    req.session={authenticated:true,role:"admin",userId:result.rows[0].id,userName:name};
+    res.status(201).json({ok:true,role:"admin",name});
+  } catch(e) { if(e.code==="23505") return res.status(409).json({error:"That business email is already registered."}); next(e); }
+});
+
 app.post("/api/login", async (req, res, next) => {
   try {
     const email=clean(req.body?.email,160).toLowerCase();
     const password=String(req.body?.password||"");
-    const configured=process.env.APP_PASSWORD||"";
-    const supplied=Buffer.from(password);
-    const expected=Buffer.from(configured);
-    const ownerValid=!!configured && supplied.length===expected.length && crypto.timingSafeEqual(supplied,expected);
-    if(ownerValid) {
-      req.session={authenticated:true,role:"admin",userId:null};
-      return res.json({ok:true,role:"admin"});
-    }
     if(email && password) {
       const result=await pool.query("SELECT id,full_name,email,password_hash,role FROM team_users WHERE email=$1 AND active=TRUE",[email]);
       const user=result.rows[0];
@@ -102,7 +122,7 @@ app.post("/api/login", async (req, res, next) => {
         }
       }
     }
-    return res.status(401).json({error:"Incorrect email or password."});
+    return res.status(401).json({error:"Incorrect business email or password."});
   } catch(e) { next(e); }
 });
 
@@ -111,10 +131,10 @@ app.post("/api/logout", (_req, res) => {
   res.json({ ok: true });
 });
 
-app.get("/api/me", (req, res) => res.json({ authenticated: !!req.session?.authenticated }));
+app.get("/api/me", (req, res) => res.json({ authenticated: !!req.session?.authenticated, role:req.session?.role||null, name:req.session?.userName||null }));
 
 app.use("/api", (req, res, next) => {
-  if (["/health", "/login", "/me", "/logout"].includes(req.path)) return next();
+  if (["/health", "/login", "/me", "/logout", "/setup", "/setup/status"].includes(req.path)) return next();
   return requireAuth(req, res, next);
 });
 
