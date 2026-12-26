@@ -41,7 +41,7 @@ FiguredOS is an enquiry-management and counselling coordination MVP for service 
 
 ## Operational boundaries
 - Email delivery uses SMTP when configured. WhatsApp delivery uses the Meta Cloud API when configured. The queue worker is off by default and checks recorded channel consent again at send time.
-- Google Calendar OAuth/event synchronisation is not yet implemented. Counselling sessions can be tracked internally and meeting URLs can be recorded manually until the client's Google account is connected through a completed OAuth flow.
+- Google Calendar OAuth and event/Meet creation are implemented. They remain inactive until the deployment administrator configures the OAuth client and encryption key and the client's administrator authorises the business Google account.
 - Zoho CRM integration is intentionally deferred until after the commercial agreement and review of the client's configuration.
 - Before enabling outbound delivery, test with an internal recipient, verify sender identity, consent records, provider policies, message templates, and failure handling.
 
