@@ -3,6 +3,7 @@ const helmet = require("helmet");
 const cookieSession = require("cookie-session");
 const { Pool } = require("pg");
 const crypto = require("crypto");
+const { registerZohoRoutes } = require("./zoho");
 const fs = require("fs");
 const path = require("path");
 
@@ -159,8 +160,10 @@ app.post("/api/integrations/:source", async (req,res,next) => {
   } catch(e) { e.status ? res.status(e.status).json({error:e.message}) : next(e); }
 });
 
+registerZohoRoutes(app, pool);
+
 app.use("/api", (req, res, next) => {
-  if (["/health", "/login", "/me", "/logout", "/public/enquiries"].includes(req.path)) return next();
+  if (["/health", "/login", "/me", "/logout", "/public/enquiries", "/integrations/zoho/callback"].includes(req.path)) return next();
   return requireAuth(req, res, next);
 });
 
