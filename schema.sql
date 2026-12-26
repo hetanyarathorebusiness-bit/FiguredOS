@@ -103,6 +103,13 @@ CREATE TABLE IF NOT EXISTS integration_connections (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- OAuth tokens are encrypted by the application before storage.
+CREATE TABLE IF NOT EXISTS integration_credentials (
+  provider VARCHAR(30) PRIMARY KEY CHECK (provider IN ('google_calendar')),
+  encrypted_payload TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS automation_settings (
   id BIGSERIAL PRIMARY KEY,
   name VARCHAR(100) NOT NULL UNIQUE,
