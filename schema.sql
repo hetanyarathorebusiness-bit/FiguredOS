@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS leads (
     CHECK (status IN ('new','contacted','qualified','follow-up','counselling','enrolled','lost')),
   notes TEXT DEFAULT '',
   assigned_to BIGINT,
+  email_opt_in BOOLEAN NOT NULL DEFAULT FALSE,
+  whatsapp_opt_in BOOLEAN NOT NULL DEFAULT FALSE,
   next_follow_up TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
