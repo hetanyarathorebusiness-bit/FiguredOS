@@ -40,7 +40,7 @@ function limitAuth(req,res,next) {
   else entry.count++;
   next();
 }
-\nconst schema = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
+const schema = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
 let dbReady = false;
 
 async function initDb() {
@@ -420,6 +420,11 @@ app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(500).json({ error: "Something went wrong. Please try again." });
 });
+
+if (process.env.NODE_ENV === "production" && !process.env.SESSION_SECRET) {
+  console.error("SESSION_SECRET must be configured in production.");
+  process.exit(1);
+}
 
 if (!process.env.DATABASE_URL) {
   console.warn("DATABASE_URL is not configured; add it in the hosting environment to enable the workspace.");
