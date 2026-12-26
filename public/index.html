@@ -37,13 +37,17 @@
       <button class="nav-item" data-page="leads"><span>◎</span> Enquiries <b id="navLeadCount">0</b></button>
       <div class="side-label second">MANAGE</div>
       <button class="nav-item" data-page="followups"><span>◷</span> Follow-ups</button>
+      <button class="nav-item" data-page="counselling"><span>▣</span> Counselling</button>
+      <button class="nav-item" data-page="reports" data-role="admin,manager"><span>▤</span> Reports</button>
+      <button class="nav-item" data-page="team" data-role="admin"><span>♙</span> Team</button>
+      <button class="nav-item" data-page="integrations" data-role="admin,manager"><span>⌘</span> Integrations</button>
       <div class="sidebar-bottom"><div class="status-dot"></div><span>Workspace active</span><button id="logoutBtn" title="Sign out">↗</button></div>
     </aside>
 
     <main class="main">
       <header class="topbar">
         <div><p class="eyebrow">FIGUREDOS / <span id="crumb">OVERVIEW</span></p><h2 id="pageTitle">Overview</h2></div>
-        <div class="top-actions"><span class="today" id="today"></span><button class="primary" id="addLeadTop">＋ Add enquiry</button></div>
+        <div class="top-actions"><span class="today" id="today"></span><span class="today" id="userLabel"></span><button class="primary" id="addLeadTop">＋ Add enquiry</button></div>
       </header>
 
       <section id="dashboardPage" class="page">
@@ -69,7 +73,26 @@
       <section id="followupsPage" class="page hidden">
         <div class="welcome-row"><div><h3>Never lose the next step.</h3><p class="muted">Follow-ups are ordered by urgency, with overdue items first.</p></div></div>
         <section class="panel"><div id="followupList" class="followup-list"><div class="empty">Loading follow-ups…</div></div></section>
+      </section> 
+      <section id="counsellingPage" class="page hidden">
+        <div class="welcome-row"><div><h3>Counselling coordination</h3><p class="muted">Schedule sessions and keep the counselling pipeline visible. Calendar sync activates after client authorisation.</p></div><button class="primary" id="createCounsellingBtn">＋ Schedule session</button></div>
+        <section class="panel"><div id="counsellingList" class="followup-list"><div class="empty">Loading sessions…</div></div></section>
       </section>
+      <section id="reportsPage" class="page hidden">
+        <div class="welcome-row"><div><h3>Performance at a glance</h3><p class="muted">Pipeline, enrolment conversion and enquiry sources.</p></div></div>
+        <div id="reportSummary"></div>
+        <div class="content-grid"><section class="panel"><h3>Pipeline by stage</h3><div id="reportStages" class="pipeline-bars"></div></section><section class="panel"><h3>Enquiry sources</h3><div id="reportSources" class="compact-list"></div></section></div>
+      </section>
+      <section id="teamPage" class="page hidden">
+        <div class="welcome-row"><div><h3>Workspace team</h3><p class="muted">Manage business users and their workspace roles.</p></div><button class="primary" id="createTeamBtn">＋ Add team member</button></div>
+        <section class="panel"><div id="teamList" class="followup-list"><div class="empty">Loading team…</div></div></section>
+      </section>
+      <section id="integrationsPage" class="page hidden">
+        <div class="welcome-row"><div><h3>Business integrations</h3><p class="muted">Connect the client's accounts after the agreement. No personal accounts or credentials are required now.</p></div></div>
+        <section class="panel"><div id="integrationList" class="followup-list"><div class="empty">Checking connection status…</div></div></section>
+        <p class="muted">Email and WhatsApp automation remain disabled until provider credentials, recipient consent and delivery tests are completed. Zoho CRM is intentionally deferred.</p>
+      </section>
+
     </main>
   </div>
 
