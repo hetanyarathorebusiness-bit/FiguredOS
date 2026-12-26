@@ -31,7 +31,16 @@ app.use(cookieSession({
   secure: process.env.NODE_ENV === "production"
 }));
 
-const schema = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
+const authAttempts=new Map();
+function limitAuth(req,res,next) {
+  const key=(req.ip||"unknown")+":"+req.path, now=Date.now();
+  const entry=authAttempts.get(key);
+  if(entry && entry.until>now && entry.count>=10) return res.status(429).json({error:"Too many attempts. Try again in 15 minutes."});
+  if(!entry || entry.until<=now) authAttempts.set(key,{count:1,until:now+15*60*1000});
+  else entry.count++;
+  next();
+}
+\nconst schema = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
 let dbReady = false;
 
 async function initDb() {
@@ -83,7 +92,7 @@ app.get("/api/setup/status", async (_req,res,next) => {
   } catch(e) { next(e); }
 });
 
-app.post("/api/setup", async (req,res,next) => {
+app.post("/api/setup", limitAuth, async (req,res,next) => {
   try {
     const token=String(req.body?.setup_token||"");
     const configured=process.env.WORKSPACE_SETUP_TOKEN||"";
@@ -104,7 +113,7 @@ app.post("/api/setup", async (req,res,next) => {
   } catch(e) { if(e.code==="23505") return res.status(409).json({error:"That business email is already registered."}); next(e); }
 });
 
-app.post("/api/login", async (req, res, next) => {
+app.post("/api/login", limitAuth, async (req, res, next) => {
   try {
     const email=clean(req.body?.email,160).toLowerCase();
     const password=String(req.body?.password||"");
