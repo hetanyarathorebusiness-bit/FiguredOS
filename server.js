@@ -274,7 +274,7 @@ app.post("/api/team", requireAdmin, async (req,res,next) => {
   try {
     const b=req.body||{}, name=clean(b.full_name,120), email=clean(b.email,160).toLowerCase(), password=String(b.password||"");
     const role=["admin","manager","counsellor"].includes(b.role)?b.role:"counsellor";
-    if(!name||!/^\\S+@\\S+\\.\\S+$/.test(email)||password.length<12) return res.status(400).json({error:"Name, valid email and a password of at least 12 characters are required."});
+    if(!name||!/^\S+@\S+\.\S+$/.test(email)||password.length<12) return res.status(400).json({error:"Name, valid email and a password of at least 12 characters are required."});
     const salt=crypto.randomBytes(16).toString("hex");
     const hash=crypto.scryptSync(password,salt,64).toString("hex");
     const result=await pool.query("INSERT INTO team_users(full_name,email,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id,full_name,email,role,active,created_at",[name,email,salt+":"+hash,role]);
