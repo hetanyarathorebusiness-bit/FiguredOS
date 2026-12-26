@@ -19,7 +19,7 @@
       <p class="muted">Your organisation’s private workspace for enquiries, counselling and follow-ups.</p>
       <form id="loginForm">
         <label for="email">Business email</label>
-        <input id="email" type="email" placeholder="name@company.com">
+        <input id="email" type="email" placeholder="name@company.com" required>
         <label for="password" style="margin-top:14px">Password</label>
         <input id="password" type="password" placeholder="Enter your password" required>
         <button class="primary full" type="submit">Open FiguredOS <span>→</span></button>
@@ -108,7 +108,7 @@
           <div class="field"><label>Enquiry source</label><select name="source"><option value="">Select source</option><option>Website</option><option>Phone call</option><option>WhatsApp</option><option>Referral</option><option>Social media</option><option>Other</option></select></div>
           <div class="field"><label>Programme / interest</label><input name="program" placeholder="Programme or service"></div>
           <div class="field"><label>Budget / readiness</label><input name="budget" placeholder="e.g. Ready to enrol"></div>
-          <div class="field"><label>Current stage</label><select name="status"><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="follow-up">Follow-up</option><option value="counselling">Counselling</option><option value="enrolled">Enrolled</option><option value="lost">Lost</option></select></div>
+          <div class="field"><label>Assign to</label><select name="assigned_to" id="assignedToSelect"><option value="">Unassigned</option></select></div><div class="field"><label>Current stage</label><select name="status"><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="follow-up">Follow-up</option><option value="counselling">Counselling</option><option value="enrolled">Enrolled</option><option value="lost">Lost</option></select></div>
           <div class="field span-2"><label>Next follow-up</label><input name="next_follow_up" type="datetime-local"></div>
           <div class="field span-2"><label>Notes</label><textarea name="notes" rows="3" placeholder="Goals, questions, requirements or context…"></textarea></div><div class="field"><label><input type="checkbox" name="email_opt_in"> Email follow-up consent recorded</label></div><div class="field"><label><input type="checkbox" name="whatsapp_opt_in"> WhatsApp follow-up consent recorded</label></div>
         </div>
