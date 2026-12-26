@@ -39,7 +39,11 @@ function go(page){
 }
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
 document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.goto)));
-function openModal(){$("leadForm").reset();$("formError").textContent="";$("leadModal").classList.remove("hidden");}
+async function loadTeamOptions(){
+ if(!["admin","manager"].includes(currentUser?.role)) return;
+ try{const users=await api("/api/team/options");$("assignedToSelect").innerHTML='<option value="">Unassigned</option>'+users.map(u=>'<option value="'+u.id+'">'+esc(u.full_name)+' · '+esc(u.role)+'</option>').join("");}catch(e){toast(e.message);}
+}
+function openModal(){$("leadForm").reset();$("formError").textContent="";$("leadModal").classList.remove("hidden");loadTeamOptions();}
 function closeModal(){$("leadModal").classList.add("hidden");}
 $("addLeadTop").addEventListener("click",openModal);$("addLeadBtn").addEventListener("click",openModal);
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",closeModal));
