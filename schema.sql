@@ -35,3 +35,15 @@ ALTER TABLE leads ADD COLUMN IF NOT EXISTS counselling_mode VARCHAR(40) DEFAULT 
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS counselling_notes TEXT DEFAULT '';
 CREATE INDEX IF NOT EXISTS leads_counselling_idx ON leads(counselling_at);
 CREATE INDEX IF NOT EXISTS leads_assigned_idx ON leads(assigned_to);
+
+
+-- Idempotency ledger for inbound channel integrations.
+CREATE TABLE IF NOT EXISTS integration_events (
+  id BIGSERIAL PRIMARY KEY,
+  source VARCHAR(40) NOT NULL,
+  external_id VARCHAR(160) NOT NULL,
+  lead_id BIGINT REFERENCES leads(id) ON DELETE SET NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(source, external_id)
+);
+CREATE INDEX IF NOT EXISTS integration_events_received_idx ON integration_events(received_at DESC);
