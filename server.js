@@ -105,7 +105,7 @@ app.get("/api/dashboard", async (_req, res, next) => {
         COUNT(*) FILTER (WHERE next_follow_up IS NOT NULL AND next_follow_up <= NOW() AND status NOT IN ('enrolled','lost'))::int AS overdue
         FROM leads`),
       pool.query("SELECT status, COUNT(*)::int AS count FROM leads GROUP BY status ORDER BY count DESC"),
-      pool.query(`SELECT id, full_name, program, next_follow_up FROM leads
+      pool.query(`SELECT id, full_name, program, status, next_follow_up FROM leads
         WHERE next_follow_up IS NOT NULL AND status NOT IN ('enrolled','lost')
         ORDER BY next_follow_up ASC LIMIT 8`),
       pool.query(`SELECT id, full_name, status, created_at FROM leads ORDER BY updated_at DESC LIMIT 6`)
