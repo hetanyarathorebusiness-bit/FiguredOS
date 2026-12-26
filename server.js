@@ -189,6 +189,97 @@ app.post("/api/leads/:id/activities", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+
+app.get("/api/reports", async (_req, res, next) => {
+  try {
+    const [funnel, monthly, source, conversion] = await Promise.all([
+      pool.query("SELECT status, COUNT(*)::int AS count FROM leads GROUP BY status ORDER BY count DESC"),
+      pool.query("SELECT date_trunc('month', created_at)::date AS month, COUNT(*)::int AS enquiries FROM leads WHERE created_at >= NOW() - INTERVAL '6 months' GROUP BY 1 ORDER BY 1"),
+      pool.query("SELECT COALESCE(NULLIF(source,''),'Unspecified') AS source, COUNT(*)::int AS count FROM leads GROUP BY 1 ORDER BY count DESC"),
+      pool.query("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status='enrolled')::int AS enrolled, CASE WHEN COUNT(*)=0 THEN 0 ELSE ROUND(100.0*COUNT(*) FILTER (WHERE status='enrolled')/COUNT(*),1) END AS conversion_rate FROM leads")
+    ]);
+    res.json({ funnel:funnel.rows, monthly:monthly.rows, sources:source.rows, conversion:conversion.rows[0] });
+  } catch(e) { next(e); }
+});
+
+app.get("/api/counselling", async (_req, res, next) => {
+  try {
+    const result = await pool.query(`SELECT c.*, l.full_name, l.email, l.phone, u.full_name AS counsellor_name
+      FROM counselling_sessions c JOIN leads l ON l.id=c.lead_id
+      LEFT JOIN team_users u ON u.id=c.counsellor_id
+      WHERE c.starts_at >= NOW() - INTERVAL '30 days'
+      ORDER BY c.starts_at ASC LIMIT 200`);
+    res.json(result.rows);
+  } catch(e) { next(e); }
+});
+
+app.post("/api/counselling", async (req, res, next) => {
+  try {
+    const b=req.body||{};
+    const leadId=Number(b.lead_id);
+    const starts=new Date(b.starts_at), ends=new Date(b.ends_at);
+    if(!Number.isInteger(leadId)||!Number.isFinite(starts.getTime())||!Number.isFinite(ends.getTime())||ends<=starts)
+      return res.status(400).json({error:"Choose a lead and valid start/end times."});
+    const result=await pool.query(`INSERT INTO counselling_sessions
+      (lead_id,counsellor_id,title,starts_at,ends_at,meeting_url,notes)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [leadId,b.counsellor_id?Number(b.counsellor_id):null,clean(b.title,180)||"Counselling session",starts.toISOString(),ends.toISOString(),clean(b.meeting_url,500),clean(b.notes,2000)]);
+    await pool.query("UPDATE leads SET status='counselling', updated_at=NOW() WHERE id=$1",[leadId]);
+    await pool.query("INSERT INTO activities(lead_id,action,details) VALUES($1,$2,$3)",[leadId,"Counselling scheduled",starts.toISOString()]);
+    res.status(201).json(result.rows[0]);
+  } catch(e) { next(e); }
+});
+
+app.patch("/api/counselling/:id", async (req,res,next) => {
+  try {
+    const status=clean(req.body?.status,20);
+    if(!["scheduled","completed","cancelled","no_show"].includes(status)) return res.status(400).json({error:"Invalid appointment status."});
+    const result=await pool.query("UPDATE counselling_sessions SET status=$1,updated_at=NOW() WHERE id=$2 RETURNING *",[status,req.params.id]);
+    if(!result.rowCount) return res.status(404).json({error:"Appointment not found."});
+    res.json(result.rows[0]);
+  } catch(e) { next(e); }
+});
+
+app.get("/api/team", async (_req,res,next) => {
+  try {
+    const result=await pool.query("SELECT id,full_name,email,role,active,created_at FROM team_users ORDER BY full_name");
+    res.json(result.rows);
+  } catch(e) { next(e); }
+});
+
+app.post("/api/team", async (req,res,next) => {
+  try {
+    const b=req.body||{}, name=clean(b.full_name,120), email=clean(b.email,160).toLowerCase(), password=String(b.password||"");
+    const role=["admin","manager","counsellor"].includes(b.role)?b.role:"counsellor";
+    if(!name||!/^\\S+@\\S+\\.\\S+$/.test(email)||password.length<12) return res.status(400).json({error:"Name, valid email and a password of at least 12 characters are required."});
+    const salt=crypto.randomBytes(16).toString("hex");
+    const hash=crypto.scryptSync(password,salt,64).toString("hex");
+    const result=await pool.query("INSERT INTO team_users(full_name,email,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id,full_name,email,role,active,created_at",[name,email,salt+":"+hash,role]);
+    res.status(201).json(result.rows[0]);
+  } catch(e) { if(e.code==="23505") return res.status(409).json({error:"That team email already exists."}); next(e); }
+});
+
+app.post("/api/followups", async (req,res,next) => {
+  try {
+    const b=req.body||{}, leadId=Number(b.lead_id), channel=clean(b.channel,20), scheduled=new Date(b.scheduled_at), message=clean(b.message,4000);
+    if(!Number.isInteger(leadId)||!["email","whatsapp","internal"].includes(channel)||!Number.isFinite(scheduled.getTime())||!message)
+      return res.status(400).json({error:"Lead, channel, schedule and message are required."});
+    const result=await pool.query("INSERT INTO followup_jobs(lead_id,channel,scheduled_at,message) VALUES($1,$2,$3,$4) RETURNING *",[leadId,channel,scheduled.toISOString(),message]);
+    res.status(201).json(result.rows[0]);
+  } catch(e) { next(e); }
+});
+
+app.get("/api/integrations", async (_req,res,next) => {
+  try {
+    const result=await pool.query("SELECT provider,status,account_label,connected_at,last_sync_at,last_error FROM integration_connections ORDER BY provider");
+    res.json({connections:result.rows,configured:{
+      email:!!(process.env.SMTP_HOST&&process.env.SMTP_USER&&process.env.SMTP_PASS),
+      whatsapp:!!(process.env.WHATSAPP_TOKEN&&process.env.WHATSAPP_PHONE_NUMBER_ID),
+      google_calendar:!!(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET&&process.env.GOOGLE_REDIRECT_URI)
+    }});
+  } catch(e) { next(e); }
+});
+
 app.use(express.static(path.join(__dirname, "public")));
 app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 
