@@ -432,10 +432,11 @@ app.get("/api/followup-jobs", requireRole("admin","manager","counsellor"), async
     res.json(result.rows);
   } catch(e) { next(e); }
 });
-app.patch("/api/followup-jobs/:id", requireRole("admin","manager"), async (req,res,next) => {
+app.patch("/api/followup-jobs/:id", requireRole("admin","manager","counsellor"), async (req,res,next) => {
   try {
     const status=clean(req.body?.status,20);
     if(!["pending","cancelled"].includes(status)) return res.status(400).json({error:"Only pending jobs can be cancelled or kept pending."});
+    if(req.session.role==="counsellor") { const own=await pool.query("SELECT 1 FROM followup_jobs j JOIN leads l ON l.id=j.lead_id WHERE j.id=$1 AND l.assigned_to=$2",[req.params.id,req.session.userId]); if(!own.rowCount) return res.status(404).json({error:"Pending follow-up not found."}); }
     const result=await pool.query("UPDATE followup_jobs SET status=$1,updated_at=NOW() WHERE id=$2 AND status='pending' RETURNING *",[status,req.params.id]);
     if(!result.rowCount) return res.status(404).json({error:"Pending follow-up not found."});
     res.json(result.rows[0]);
