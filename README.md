@@ -2,13 +2,18 @@
 
 FiguredOS is an enquiry-management and counselling coordination MVP for service and education businesses.
 
-## Current MVP scope
+## Current workspace scope
 - Private password-protected workspace
 - Enquiry capture and searchable lead list
 - Lead qualification score (transparent rule-based score)
 - Pipeline stages: new, contacted, qualified, follow-up, counselling, enrolled, lost
-- Follow-up date scheduling and overdue visibility
-- Dashboard metrics and activity history
+- Follow-up date scheduling, overdue visibility, and a durable follow-up queue
+- Dashboard metrics, activity history, and pipeline/source reporting
+- Counselling session scheduling and status tracking
+- Client-managed team accounts with admin, manager, and counsellor roles
+- Counsellor lead assignment scoping
+- Consent capture for email and WhatsApp contact
+- Optional scheduled SMTP email and WhatsApp Cloud API delivery worker (disabled until explicitly enabled and credentials are configured)
 
 ## Run locally
 1. Install Node.js 20 or later.
@@ -21,7 +26,10 @@ FiguredOS is an enquiry-management and counselling coordination MVP for service 
 ## Required environment variables
 - `DATABASE_URL`: PostgreSQL connection string (Neon supported).
 - `WORKSPACE_SETUP_TOKEN`: a temporary, high-entropy one-time code used by the client's designated administrator to claim the workspace. Share it through a secure channel, then remove it from the hosting environment after setup. It is not a normal login password.
-- `SESSION_SECRET`: long random string used to sign the session cookie.
+- `SESSION_SECRET`: long random string used to sign the session cookie; mandatory in production.
+- `FOLLOWUP_AUTOMATION_ENABLED`: set to `true` only after the client approves outbound automation and delivery tests pass. Defaults to disabled.
+- SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, optional `SMTP_FROM`.
+- WhatsApp Cloud API: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optional `WHATSAPP_API_VERSION`. Business-initiated messages may require approved templates and must comply with Meta's current messaging rules.
 
 ## Client ownership and access
 - The first administrator is created by the client using the one-time workspace setup flow. There is no permanent developer-owned application password.
@@ -30,6 +38,12 @@ FiguredOS is an enquiry-management and counselling coordination MVP for service 
 - Email, WhatsApp and Calendar integrations must use the client organisation's own business accounts and credentials. Never ask the client to send passwords or API secrets in chat.
 - `NODE_ENV`: set to `production` on hosted deployments.
 - `PORT`: hosting platform supplies this automatically.
+
+## Operational boundaries
+- Email delivery uses SMTP when configured. WhatsApp delivery uses the Meta Cloud API when configured. The queue worker is off by default and checks recorded channel consent again at send time.
+- Google Calendar OAuth/event synchronisation is not yet implemented. Counselling sessions can be tracked internally and meeting URLs can be recorded manually until the client's Google account is connected through a completed OAuth flow.
+- Zoho CRM integration is intentionally deferred until after the commercial agreement and review of the client's configuration.
+- Before enabling outbound delivery, test with an internal recipient, verify sender identity, consent records, provider policies, message templates, and failure handling.
 
 ## Important integration note
 Zoho CRM integration is not implemented in this MVP. The app is structured so a Zoho sync layer can be added after reviewing the client's Zoho modules, fields, permissions and workflow requirements. Do not represent the integration as live until it has been configured and tested.
