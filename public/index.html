@@ -37,6 +37,7 @@
       <button class="nav-item" data-page="followups"><span>◷</span> Follow-ups</button>
       <button class="nav-item" data-page="counselling"><span>▣</span> Counselling</button>
       <button class="nav-item" data-page="reports"><span>▤</span> Reports</button>
+      <button class="nav-item" data-page="integrations"><span>⇄</span> Integrations</button>
       <div class="sidebar-bottom"><div class="status-dot"></div><span>Workspace active</span><button id="logoutBtn" title="Sign out">↗</button></div>
     </aside>
 
@@ -73,6 +74,16 @@
 
       <section id="counsellingPage" class="page hidden"><div class="welcome-row"><div><h3>Upcoming counselling sessions.</h3><p class="muted">Appointments, assigned counsellors and session details in one place.</p></div></div><section class="panel"><div id="counsellingList" class="followup-list"><div class="empty">Loading counselling sessions…</div></div></section></section>
       <section id="reportsPage" class="page hidden"><div class="welcome-row"><div><h3>Pipeline performance.</h3><p class="muted">A quick view of enquiry sources, stages and monthly outcomes.</p></div></div><div class="content-grid"><section class="panel"><div class="panel-head"><div><h3>Enquiries by stage</h3><p class="muted">Current pipeline distribution</p></div></div><div id="reportStages" class="pipeline-bars"></div></section><section class="panel"><div class="panel-head"><div><h3>Enquiry sources</h3><p class="muted">Where opportunities come from</p></div></div><div id="reportSources" class="pipeline-bars"></div></section></div><section class="panel"><div class="panel-head"><div><h3>Monthly activity</h3><p class="muted">Enquiries created and enrolments recorded</p></div></div><div id="reportMonthly" class="recent-list"></div></section></section>
+      <section id="integrationsPage" class="page hidden">
+        <div class="welcome-row"><div><h3>Connect your existing tools.</h3><p class="muted">Authorise approved systems without sharing account passwords.</p></div></div>
+        <section class="panel">
+          <div class="panel-head"><div><h3>Zoho CRM</h3><p class="muted">Send FiguredOS enquiries to the client's Zoho Leads module.</p></div><span id="zohoStatus" class="badge-stage">Checking…</span></div>
+          <p id="zohoDetail" class="muted">Zoho connection status will appear here.</p>
+          <div class="modal-actions"><button class="secondary" id="zohoRefresh">Refresh status</button><button class="primary" id="zohoConnect">Connect Zoho</button><button class="secondary" id="zohoSync" disabled>Sync leads</button><button class="secondary" id="zohoDisconnect" disabled>Disconnect</button></div>
+          <p id="zohoMessage" class="muted"></p>
+          <p class="muted">The client must approve access in Zoho. Only Leads read/create/update permissions are requested. Connection credentials are configured by the administrator.</p>
+        </section>
+      </section>
     </main>
   </div>
 
