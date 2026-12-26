@@ -104,6 +104,10 @@ CREATE TABLE IF NOT EXISTS integration_connections (
 );
 
 -- OAuth tokens are encrypted by the application before storage.
+INSERT INTO integration_connections(provider,status)
+VALUES ('email','not_connected'),('whatsapp','not_connected'),('google_calendar','not_connected'),('zoho','not_connected')
+ON CONFLICT(provider) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS integration_credentials (
   provider VARCHAR(30) PRIMARY KEY CHECK (provider IN ('google_calendar')),
   encrypted_payload TEXT NOT NULL,
