@@ -394,7 +394,7 @@ async function processDueFollowups() {
   } finally { client.release(); }
 }
 setInterval(()=>processDueFollowups().catch(e=>console.error("Follow-up worker:",e.message)),30000);
-\napp.use(express.static(path.join(__dirname, "public")));
+app.use(express.static(path.join(__dirname, "public")));
 app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 
 app.use((err, _req, res, _next) => {
