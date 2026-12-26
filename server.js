@@ -516,7 +516,7 @@ async function processDueFollowups() {
           const version=process.env.WHATSAPP_API_VERSION||"v22.0";
           const response=await fetch(`https://graph.facebook.com/${version}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`,{
             method:"POST",headers:{Authorization:"Bearer "+process.env.WHATSAPP_TOKEN,"Content-Type":"application/json"},
-            body:JSON.stringify({messaging_product:"whatsapp",recipient_type:"individual",to:job.phone.replace(/[^0-9]/g,""),type:"text",text:{preview_url:false,body:job.message}})
+            body:JSON.stringify(process.env.WHATSAPP_TEMPLATE_NAME ? {messaging_product:"whatsapp",recipient_type:"individual",to:job.phone.replace(/[^0-9]/g,""),type:"template",template:{name:process.env.WHATSAPP_TEMPLATE_NAME,language:{code:process.env.WHATSAPP_TEMPLATE_LANGUAGE||"en"},components:[{type:"body",parameters:[{type:"text",text:job.message}]}]}} : {messaging_product:"whatsapp",recipient_type:"individual",to:job.phone.replace(/[^0-9]/g,""),type:"text",text:{preview_url:false,body:job.message}})
           });
           const data=await response.json().catch(()=>({}));
           if(!response.ok) throw new Error(data.error?.message||"WhatsApp delivery failed.");
