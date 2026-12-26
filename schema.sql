@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS leads (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Upgrade existing deployments safely as well as creating fresh workspaces.
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS assigned_to BIGINT;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS email_opt_in BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS whatsapp_opt_in BOOLEAN NOT NULL DEFAULT FALSE;
+
 CREATE INDEX IF NOT EXISTS leads_status_idx ON leads(status);
 CREATE INDEX IF NOT EXISTS leads_followup_idx ON leads(next_follow_up);
 CREATE INDEX IF NOT EXISTS leads_updated_idx ON leads(updated_at DESC);
