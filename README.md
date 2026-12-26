@@ -14,6 +14,7 @@ FiguredOS is an enquiry-management and counselling coordination MVP for service 
 - Counsellor lead assignment scoping
 - Consent capture for email and WhatsApp contact
 - Optional scheduled SMTP email and WhatsApp Cloud API delivery worker (disabled until explicitly enabled and credentials are configured)
+- Google Calendar OAuth, counselling event creation and Google Meet link generation after client authorisation
 
 ## Run locally
 1. Install Node.js 20 or later.
@@ -29,7 +30,8 @@ FiguredOS is an enquiry-management and counselling coordination MVP for service 
 - `SESSION_SECRET`: long random string used to sign the session cookie; mandatory in production.
 - `FOLLOWUP_AUTOMATION_ENABLED`: set to `true` only after the client approves outbound automation and delivery tests pass. Defaults to disabled.
 - SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, optional `SMTP_FROM`.
-- WhatsApp Cloud API: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optional `WHATSAPP_API_VERSION`. Business-initiated messages may require approved templates and must comply with Meta's current messaging rules.
+- WhatsApp Cloud API: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optional `WHATSAPP_API_VERSION`, `WHATSAPP_TEMPLATE_NAME`, and `WHATSAPP_TEMPLATE_LANGUAGE`. Use a Meta-approved template for business-initiated messages outside the customer-service window.
+- Google Calendar OAuth: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` (exact callback: `https://your-host/api/integrations/google/callback`), and `INTEGRATION_ENCRYPTION_KEY` (a securely generated 32-byte key encoded as 64 hexadecimal characters). OAuth refresh tokens are encrypted at rest.
 
 ## Client ownership and access
 - The first administrator is created by the client using the one-time workspace setup flow. There is no permanent developer-owned application password.
