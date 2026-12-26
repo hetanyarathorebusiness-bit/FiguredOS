@@ -16,14 +16,16 @@
       <div class="brand-mark">F<span>.</span></div>
       <p class="eyebrow">ENQUIRY COMMAND CENTRE</p>
       <h1>Make every enquiry count.</h1>
-      <p class="muted">Sign in to manage leads, prioritise prospects and keep follow-ups moving.</p>
+      <p class="muted">Your organisation’s private workspace for enquiries, counselling and follow-ups.</p>
       <form id="loginForm">
-        <label for="password">Workspace password</label>
+        <label for="email">Business email</label>
+        <input id="email" type="email" placeholder="name@company.com" required>
+        <label for="password" style="margin-top:14px">Password</label>
         <input id="password" type="password" placeholder="Enter your password" required>
         <button class="primary full" type="submit">Open FiguredOS <span>→</span></button>
         <p id="loginError" class="error"></p>
       </form>
-      <div class="login-foot">FIGUREDOS <span>•</span> PRIVATE WORKSPACE</div>
+      <div id="setupPanel" class="hidden"><div class="divider"></div><p class="eyebrow">FIRST-TIME WORKSPACE SETUP</p><p class="muted">Claim this workspace with the one-time setup code supplied by your deployment administrator.</p><form id="setupForm"><label for="setupName">Administrator name</label><input id="setupName" required maxlength="120" placeholder="Your name"><label for="setupEmail" style="margin-top:12px">Business email</label><input id="setupEmail" type="email" required placeholder="you@company.com"><label for="setupPassword" style="margin-top:12px">Create password</label><input id="setupPassword" type="password" minlength="12" required placeholder="At least 12 characters"><label for="setupToken" style="margin-top:12px">One-time setup code</label><input id="setupToken" type="password" required placeholder="Provided separately"><button class="primary full" type="submit">Claim workspace →</button><p id="setupError" class="error"></p></form></div><div class="login-foot">FIGUREDOS <span>•</span> CLIENT-OWNED WORKSPACE</div>
     </div>
   </div>
 
@@ -35,13 +37,17 @@
       <button class="nav-item" data-page="leads"><span>◎</span> Enquiries <b id="navLeadCount">0</b></button>
       <div class="side-label second">MANAGE</div>
       <button class="nav-item" data-page="followups"><span>◷</span> Follow-ups</button>
+      <button class="nav-item" data-page="counselling"><span>▣</span> Counselling</button>
+      <button class="nav-item" data-page="reports" data-role="admin,manager"><span>▤</span> Reports</button>
+      <button class="nav-item" data-page="team" data-role="admin"><span>♙</span> Team</button>
+      <button class="nav-item" data-page="integrations" data-role="admin,manager"><span>⌘</span> Integrations</button>
       <div class="sidebar-bottom"><div class="status-dot"></div><span>Workspace active</span><button id="logoutBtn" title="Sign out">↗</button></div>
     </aside>
 
     <main class="main">
       <header class="topbar">
         <div><p class="eyebrow">FIGUREDOS / <span id="crumb">OVERVIEW</span></p><h2 id="pageTitle">Overview</h2></div>
-        <div class="top-actions"><span class="today" id="today"></span><button class="primary" id="addLeadTop">＋ Add enquiry</button></div>
+        <div class="top-actions"><span class="today" id="today"></span><span class="today" id="userLabel"></span><button class="primary" id="addLeadTop">＋ Add enquiry</button></div>
       </header>
 
       <section id="dashboardPage" class="page">
@@ -65,9 +71,28 @@
       </section>
 
       <section id="followupsPage" class="page hidden">
-        <div class="welcome-row"><div><h3>Never lose the next step.</h3><p class="muted">Follow-ups are ordered by urgency, with overdue items first.</p></div></div>
+        <div class="welcome-row"><div><h3>Never lose the next step.</h3><p class="muted">Follow-ups are ordered by urgency, with overdue items first.</p></div><button class="primary" id="createFollowupBtn">＋ Queue follow-up</button></div>
         <section class="panel"><div id="followupList" class="followup-list"><div class="empty">Loading follow-ups…</div></div></section>
+      </section> 
+      <section id="counsellingPage" class="page hidden">
+        <div class="welcome-row"><div><h3>Counselling coordination</h3><p class="muted">Schedule sessions and keep the counselling pipeline visible. Calendar sync activates after client authorisation.</p></div><button class="primary" id="createCounsellingBtn">＋ Schedule session</button></div>
+        <section class="panel"><div id="counsellingList" class="followup-list"><div class="empty">Loading sessions…</div></div></section>
       </section>
+      <section id="reportsPage" class="page hidden">
+        <div class="welcome-row"><div><h3>Performance at a glance</h3><p class="muted">Pipeline, enrolment conversion and enquiry sources.</p></div></div>
+        <div id="reportSummary"></div>
+        <div class="content-grid"><section class="panel"><h3>Pipeline by stage</h3><div id="reportStages" class="pipeline-bars"></div></section><section class="panel"><h3>Enquiry sources</h3><div id="reportSources" class="compact-list"></div></section></div>
+      </section>
+      <section id="teamPage" class="page hidden">
+        <div class="welcome-row"><div><h3>Workspace team</h3><p class="muted">Manage business users and their workspace roles.</p></div><button class="primary" id="createTeamBtn">＋ Add team member</button></div>
+        <section class="panel"><div id="teamList" class="followup-list"><div class="empty">Loading team…</div></div></section>
+      </section>
+      <section id="integrationsPage" class="page hidden">
+        <div class="welcome-row"><div><h3>Business integrations</h3><p class="muted">Connect the client's accounts after the agreement. No personal accounts or credentials are required now.</p></div><button class="primary" id="connectCalendarBtn" data-role="admin">Connect Google Calendar</button></div>
+        <section class="panel"><div id="integrationList" class="followup-list"><div class="empty">Checking connection status…</div></div></section>
+        <p class="muted">Email and WhatsApp automation remain disabled until provider credentials, recipient consent and delivery tests are completed. Zoho CRM is intentionally deferred.</p>
+      </section>
+
     </main>
   </div>
 
@@ -83,9 +108,9 @@
           <div class="field"><label>Enquiry source</label><select name="source"><option value="">Select source</option><option>Website</option><option>Phone call</option><option>WhatsApp</option><option>Referral</option><option>Social media</option><option>Other</option></select></div>
           <div class="field"><label>Programme / interest</label><input name="program" placeholder="Programme or service"></div>
           <div class="field"><label>Budget / readiness</label><input name="budget" placeholder="e.g. Ready to enrol"></div>
-          <div class="field"><label>Current stage</label><select name="status"><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="follow-up">Follow-up</option><option value="counselling">Counselling</option><option value="enrolled">Enrolled</option><option value="lost">Lost</option></select></div>
+          <div class="field"><label>Assign to</label><select name="assigned_to" id="assignedToSelect"><option value="">Unassigned</option></select></div><div class="field"><label>Current stage</label><select name="status"><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="follow-up">Follow-up</option><option value="counselling">Counselling</option><option value="enrolled">Enrolled</option><option value="lost">Lost</option></select></div>
           <div class="field span-2"><label>Next follow-up</label><input name="next_follow_up" type="datetime-local"></div>
-          <div class="field span-2"><label>Notes</label><textarea name="notes" rows="3" placeholder="Goals, questions, requirements or context…"></textarea></div>
+          <div class="field span-2"><label>Notes</label><textarea name="notes" rows="3" placeholder="Goals, questions, requirements or context…"></textarea></div><div class="field"><label><input type="checkbox" name="email_opt_in"> Email follow-up consent recorded</label></div><div class="field"><label><input type="checkbox" name="whatsapp_opt_in"> WhatsApp follow-up consent recorded</label></div>
         </div>
         <div class="modal-actions"><button type="button" class="secondary" data-close="true">Cancel</button><button class="primary" type="submit">Save enquiry <span>→</span></button></div>
         <p id="formError" class="error"></p>
