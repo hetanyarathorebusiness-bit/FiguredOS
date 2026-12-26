@@ -110,7 +110,7 @@ app.get("/api/dashboard", async (_req, res, next) => {
       pool.query(`SELECT id, full_name, program, status, next_follow_up FROM leads
         WHERE next_follow_up IS NOT NULL AND status NOT IN ('enrolled','lost')
         ORDER BY next_follow_up ASC LIMIT 8`),
-      pool.query(`SELECT id, full_name, status, updated_at FROM leads ORDER BY updated_at DESC LIMIT 6`)
+      pool.query(`SELECT id, full_name, status, created_at, updated_at FROM leads ORDER BY updated_at DESC LIMIT 6`)
     ]);
     res.json({ totals: totals.rows[0], statuses: statuses.rows, upcoming: upcoming.rows, recent: recent.rows });
   } catch (e) { next(e); }
