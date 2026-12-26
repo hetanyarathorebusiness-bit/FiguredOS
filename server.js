@@ -183,7 +183,7 @@ app.get("/api/leads", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-app.post("/api/leads", async (req, res, next) => {
+app.post("/api/leads", requireRole("admin","manager","counsellor"), async (req, res, next) => {
   try {
     const b = req.body || {};
     const name = clean(b.full_name, 120);
@@ -193,7 +193,7 @@ app.post("/api/leads", async (req, res, next) => {
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
       [name, clean(b.email,160), clean(b.phone,40), clean(b.source,80), clean(b.program,120),
        clean(b.budget,80), clean(b.status,40) || "new", clean(b.notes,2000),
-       b.next_follow_up || null, b.assigned_to ? Number(b.assigned_to) : null,
+       b.next_follow_up || null, req.session.role==="counsellor" ? req.session.userId : (b.assigned_to ? Number(b.assigned_to) : null),
        b.email_opt_in === true, b.whatsapp_opt_in === true]);
     const lead = result.rows[0];
     await pool.query("INSERT INTO activities (lead_id, action, details) VALUES ($1,$2,$3)",
