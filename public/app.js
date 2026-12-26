@@ -28,7 +28,7 @@ function showApp() { $("loginView").classList.add("hidden"); $("appView").classL
 async function checkSession() { try { const me = await api("/api/me"); if (me.authenticated) showApp(); } catch {} }
 $("loginForm").addEventListener("submit", async e => {
   e.preventDefault(); $("loginError").textContent = "";
-  try { await api("/api/login",{method:"POST",body:JSON.stringify({password:$("password").value})}); showApp(); }
+  try { await api("/api/login",{method:"POST",body:JSON.stringify({email:$("email").value,password:$("password").value})}); showApp(); }
   catch(err) { $("loginError").textContent = err.message; }
 });
 $("logoutBtn").addEventListener("click", async () => { await api("/api/logout",{method:"POST"}); location.reload(); });
