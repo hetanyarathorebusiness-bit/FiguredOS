@@ -137,19 +137,22 @@ app.use("/api", (req, res, next) => {
   return requireAuth(req, res, next);
 });
 
-app.get("/api/dashboard", async (_req, res, next) => {
+app.get("/api/dashboard", async (req, res, next) => {
   try {
+    const scoped = req.session?.role === "counsellor";
+    const scope = scoped ? " WHERE assigned_to = $1" : "";
+    const params = scoped ? [req.session.userId] : [];
     const [totals, statuses, upcoming, recent] = await Promise.all([
       pool.query(`SELECT COUNT(*)::int AS total,
         COUNT(*) FILTER (WHERE created_at >= date_trunc('month', NOW()))::int AS new_this_month,
         COUNT(*) FILTER (WHERE status NOT IN ('enrolled','lost'))::int AS active,
         COUNT(*) FILTER (WHERE next_follow_up IS NOT NULL AND next_follow_up <= NOW() AND status NOT IN ('enrolled','lost'))::int AS overdue
-        FROM leads`),
-      pool.query("SELECT status, COUNT(*)::int AS count FROM leads GROUP BY status ORDER BY count DESC"),
+        FROM leads ${scope}`, params),
+      pool.query(`SELECT status, COUNT(*)::int AS count FROM leads ${scope} GROUP BY status ORDER BY count DESC`, params),
       pool.query(`SELECT id, full_name, program, status, next_follow_up FROM leads
-        WHERE next_follow_up IS NOT NULL AND status NOT IN ('enrolled','lost')
-        ORDER BY next_follow_up ASC LIMIT 8`),
-      pool.query(`SELECT id, full_name, status, created_at FROM leads ORDER BY updated_at DESC LIMIT 6`)
+        ${scoped ? 'WHERE assigned_to = $1 AND' : 'WHERE'} next_follow_up IS NOT NULL AND status NOT IN ('enrolled','lost')
+        ORDER BY next_follow_up ASC LIMIT 8`, params),
+      pool.query(`SELECT id, full_name, status, created_at FROM leads ${scope} ORDER BY updated_at DESC LIMIT 6`, params)
     ]);
     res.json({ totals: totals.rows[0], statuses: statuses.rows, upcoming: upcoming.rows, recent: recent.rows });
   } catch (e) { next(e); }
@@ -159,16 +162,11 @@ app.get("/api/leads", async (req, res, next) => {
   try {
     const q = clean(req.query.q, 100);
     const status = clean(req.query.status, 40);
-    const values = [];
-    let where = "";
-    if (q) {
-      values.push(`%${q}%`);
-      where = "WHERE (full_name ILIKE $1 OR email ILIKE $1 OR phone ILIKE $1 OR program ILIKE $1)";
-    }
-    if (status && status !== "all") {
-      values.push(status);
-      where += where ? " AND status = $" + values.length : "WHERE status = $" + values.length;
-    }
+    const values = [], clauses = [];
+    if (req.session?.role === "counsellor") { values.push(req.session.userId); clauses.push("assigned_to = $"+values.length); }
+    if (q) { values.push(`%${q}%`); clauses.push("(full_name ILIKE $"+values.length+" OR email ILIKE $"+values.length+" OR phone ILIKE $"+values.length+" OR program ILIKE $"+values.length+")"); }
+    if (status && status !== "all") { values.push(status); clauses.push("status = $"+values.length); }
+    const where = clauses.length ? "WHERE "+clauses.join(" AND ") : "";
     const result = await pool.query(`SELECT * FROM leads ${where} ORDER BY
       CASE WHEN next_follow_up IS NOT NULL AND next_follow_up <= NOW() THEN 0 ELSE 1 END,
       updated_at DESC LIMIT 250`, values);
@@ -315,9 +313,9 @@ app.post("/api/followups", async (req,res,next) => {
   } catch(e) { next(e); }
 });
 
-app.get("/api/followup-jobs", requireRole("admin","manager"), async (_req,res,next) => {
+app.get("/api/followup-jobs", requireRole("admin","manager","counsellor"), async (req,res,next) => {
   try {
-    const result=await pool.query(`SELECT j.*,l.full_name,l.email,l.phone FROM followup_jobs j JOIN leads l ON l.id=j.lead_id ORDER BY j.scheduled_at DESC LIMIT 250`);
+    const result=await pool.query(`SELECT j.*,l.full_name,l.email,l.phone FROM followup_jobs j JOIN leads l ON l.id=j.lead_id ${req.session.role==="counsellor"?"WHERE l.assigned_to=$1":""} ORDER BY j.scheduled_at DESC LIMIT 250`,req.session.role==="counsellor"?[req.session.userId]:[]);
     res.json(result.rows);
   } catch(e) { next(e); }
 });
