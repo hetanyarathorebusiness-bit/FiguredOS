@@ -34,11 +34,11 @@ $("loginForm").addEventListener("submit", async e => {
 });
 $("logoutBtn").addEventListener("click", async () => { await api("/api/logout",{method:"POST"}); location.reload(); });
 function go(page) {
-  ["dashboard","leads","followups","counselling","reports"].forEach(p => $(p+"Page").classList.toggle("hidden",p!==page));
+  ["dashboard","leads","followups","counselling","reports","integrations"].forEach(p => $(p+"Page").classList.toggle("hidden",p!==page));
   document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active",b.dataset.page===page));
-  $("pageTitle").textContent = ({dashboard:"Overview",leads:"Enquiries",followups:"Follow-ups",counselling:"Counselling",reports:"Reports"})[page];
+  $("pageTitle").textContent = ({dashboard:"Overview",leads:"Enquiries",followups:"Follow-ups",counselling:"Counselling",reports:"Reports",integrations:"Integrations"})[page];
   $("crumb").textContent = page.toUpperCase();
-  if(page==="dashboard") loadDashboard(); if(page==="leads") loadLeads(); if(page==="followups") loadFollowups(); if(page==="counselling") loadCounselling(); if(page==="reports") loadReports();
+  if(page==="dashboard") loadDashboard(); if(page==="leads") loadLeads(); if(page==="followups") loadFollowups(); if(page==="counselling") loadCounselling(); if(page==="reports") loadReports(); if(page==="integrations") loadZohoStatus();
 }
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
 document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.goto)));
@@ -98,3 +98,31 @@ async function loadReports(){
 function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 let searchTimer; $("searchInput").addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(loadLeads,250);}); $("statusFilter").addEventListener("change",loadLeads);
 checkSession();
+async function loadZohoStatus(){
+  $("zohoMessage").textContent="";
+  try{
+    const s=await api("/api/integrations/zoho/status");
+    $("zohoStatus").textContent=s.connected?"Connected":(s.configured?"Not connected":"Setup required");
+    $("zohoDetail").textContent=s.connected
+      ? "Connected "+(s.connectedAt?fmtDate(s.connectedAt,true):"")+" · Last sync "+(s.lastSyncAt?fmtDate(s.lastSyncAt,true):"Not yet synced")
+      : (s.configured?"Ready for the client to authorise Zoho CRM.":"OAuth client credentials still need to be configured by the administrator.");
+    $("zohoConnect").disabled=!s.configured||s.connected;
+    $("zohoSync").disabled=!s.connected;
+    $("zohoDisconnect").disabled=!s.connected;
+  }catch(e){$("zohoStatus").textContent="Unavailable";$("zohoDetail").textContent=e.message;}
+}
+$("zohoRefresh").addEventListener("click",loadZohoStatus);
+$("zohoConnect").addEventListener("click",async()=>{
+  try{const r=await api("/api/integrations/zoho/connect");location.href=r.authorizationUrl;}
+  catch(e){$("zohoMessage").textContent=e.message;}
+});
+$("zohoSync").addEventListener("click",async()=>{
+  $("zohoMessage").textContent="Syncing up to 100 leads…";
+  try{const r=await api("/api/integrations/zoho/sync/leads",{method:"POST"});$("zohoMessage").textContent=`Processed ${r.processed}: ${r.synced} synced, ${r.failed} failed.`;loadZohoStatus();}
+  catch(e){$("zohoMessage").textContent=e.message;}
+});
+$("zohoDisconnect").addEventListener("click",async()=>{
+  if(!confirm("Disconnect Zoho CRM from FiguredOS?"))return;
+  try{await api("/api/integrations/zoho/disconnect",{method:"POST"});toast("Zoho disconnected.");loadZohoStatus();}
+  catch(e){$("zohoMessage").textContent=e.message;}
+});
