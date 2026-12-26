@@ -25,13 +25,24 @@ function fmtDate(value, withTime = false) {
 function stageLabel(s) { return ({ "new":"New", "contacted":"Contacted", "qualified":"Qualified", "follow-up":"Follow-up", "counselling":"Counselling", "enrolled":"Enrolled", "lost":"Lost" })[s] || s; }
 function stageClass(s) { return "stage-" + String(s).replace(/[^a-z-]/g,""); }
 function showApp() { $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden"); $("today").textContent = new Date().toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"}); loadDashboard(); }
-async function checkSession() { try { const me = await api("/api/me"); if (me.authenticated) showApp(); } catch {} }
+async function checkSession() { try { const me = await api("/api/me"); if (me.authenticated) showApp(); else { const setup=await api("/api/setup/status"); if(setup.needsSetup) $("setupPanel").classList.remove("hidden"); } } catch {} }
 $("loginForm").addEventListener("submit", async e => {
   e.preventDefault(); $("loginError").textContent = "";
   try { await api("/api/login",{method:"POST",body:JSON.stringify({email:$("email").value,password:$("password").value})}); showApp(); }
   catch(err) { $("loginError").textContent = err.message; }
 });
-$("logoutBtn").addEventListener("click", async () => { await api("/api/logout",{method:"POST"}); location.reload(); });
+
+$("setupForm").addEventListener("submit",async e=>{
+  e.preventDefault(); $("setupError").textContent="";
+  try {
+    await api("/api/setup",{method:"POST",body:JSON.stringify({
+      full_name:$("setupName").value,email:$("setupEmail").value,
+      password:$("setupPassword").value,setup_token:$("setupToken").value
+    })});
+    showApp();
+  } catch(err) { $("setupError").textContent=err.message; }
+});
+\n$("logoutBtn").addEventListener("click", async () => { await api("/api/logout",{method:"POST"}); location.reload(); });
 function go(page) {
   ["dashboard","leads","followups"].forEach(p => $(p+"Page").classList.toggle("hidden",p!==page));
   document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active",b.dataset.page===page));
