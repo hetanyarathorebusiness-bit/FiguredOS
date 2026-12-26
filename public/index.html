@@ -16,16 +16,16 @@
       <div class="brand-mark">F<span>.</span></div>
       <p class="eyebrow">ENQUIRY COMMAND CENTRE</p>
       <h1>Make every enquiry count.</h1>
-      <p class="muted">Sign in to manage leads, prioritise prospects and keep follow-ups moving.</p>
+      <p class="muted">Your organisation’s private workspace for enquiries, counselling and follow-ups.</p>
       <form id="loginForm">
-        <label for="email">Team email <span class="muted">(leave blank for workspace owner)</span></label>
+        <label for="email">Business email</label>
         <input id="email" type="email" placeholder="name@company.com">
         <label for="password" style="margin-top:14px">Password</label>
         <input id="password" type="password" placeholder="Enter your password" required>
         <button class="primary full" type="submit">Open FiguredOS <span>→</span></button>
         <p id="loginError" class="error"></p>
       </form>
-      <div class="login-foot">FIGUREDOS <span>•</span> PRIVATE WORKSPACE</div>
+      <div id="setupPanel" class="hidden"><div class="divider"></div><p class="eyebrow">FIRST-TIME WORKSPACE SETUP</p><p class="muted">Claim this workspace with the one-time setup code supplied by your deployment administrator.</p><form id="setupForm"><label for="setupName">Administrator name</label><input id="setupName" required maxlength="120" placeholder="Your name"><label for="setupEmail" style="margin-top:12px">Business email</label><input id="setupEmail" type="email" required placeholder="you@company.com"><label for="setupPassword" style="margin-top:12px">Create password</label><input id="setupPassword" type="password" minlength="12" required placeholder="At least 12 characters"><label for="setupToken" style="margin-top:12px">One-time setup code</label><input id="setupToken" type="password" required placeholder="Provided separately"><button class="primary full" type="submit">Claim workspace →</button><p id="setupError" class="error"></p></form></div><div class="login-foot">FIGUREDOS <span>•</span> CLIENT-OWNED WORKSPACE</div>
     </div>
   </div>
 
